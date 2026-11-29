@@ -73,7 +73,15 @@ jobs:
       AWS_DEFAULT_REGION: us-east-1
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m pip install --user numpy scikit-learn boto3 langsmith
+      # drain3: log_patterns.py (watch --log-group); gh: incident.py post. The ops machine's user-data has neither,
+      # and changing it would stop or replace the runner, so the job brings its own (29/11: watch failed on both).
+      - run: python3 -m pip install --user numpy scikit-learn boto3 langsmith drain3
+      - run: |
+          command -v gh >/dev/null || {
+            sudo curl -fsSL https://cli.github.com/packages/rpm/gh-cli.repo -o /etc/yum.repos.d/gh-cli.repo
+            sudo dnf install -y -q gh
+          }
+          gh --version | head -1
       - run: |
           python3 ops/nt548/aiops/incident.py watch --prefix "$NAME_PREFIX-" --log-group "/$NAME_PREFIX/app-{color}" \
             --repo "$GITHUB_REPOSITORY" $POST --out incident.md

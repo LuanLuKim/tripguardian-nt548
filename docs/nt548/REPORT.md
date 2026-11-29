@@ -140,6 +140,16 @@ _LuanLuKim, DontMadWhenBad._ Hướng dẫn chi tiết: `01-ci-cd.md`. Phần c�
 | Merge #87 vào `main`, không ai bấm gì ([run 46139982753](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46139982753)) | `nt548-images` build `407c6ae`, deploy tự chạy sau 1 phút. Blue (rảnh) nhận ASG mới trong 283 s; canary: blue 179 request, 0 % 5xx, p95 19 ms; green 1.516 request, 0 % 5xx | **promote** blue lúc 18:38:18, 11,5 phút sau merge |
 | Rollback tay `action=rollback` ([run 46140966501](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46140966501)) | chỉ đổi `weight_blue` | script 10 s, cả job 31 s; traffic mới về hết màu kia sau 43,8 s (AWS-13) |
 
+**Chạy thật trên lab `nt548`, sáng 29/11** (k6 `journey.js` 10 VU chạy trên máy ops, trong VPC):
+
+| Lượt | Diễn biến | Kết quả |
+|---|---|---|
+| Blue (rảnh) chạy stub bơm `500@0.3`, deploy lên blue ([run 46227671692](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46227671692)) | canary 10 %: blue 1.896 request, 274 lỗi 5xx (14,5 %); green 16.556 request, 0 lỗi 5xx | **tự rollback** lúc 05:12:02: `5xx 14.5% on the new color against 0.0% on the old one`. Traffic về green 100 % lúc 05:12:11 |
+| Merge #97 vào `main` ([run 46229435494](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46229435494)) | canary blue 1.792 request, 0 lỗi; p95 13 ms so với 10 ms | **promote** blue lúc 05:41:00, 11,5 phút sau merge (05:29:26) |
+
+- Lượt rollback ở trên là bản lỗi thật trên AWS: màu cũ (green) 0 lỗi suốt canary, người dùng chỉ thấy lỗi trong 10 % traffic của canary.
+- Một lượt deploy dữ liệu khi k6 đã dừng tự lùi vì `0 requests on the new color, need 50`. Lỗi an toàn, nhưng từ đó mọi deploy trên lab đều chạy kèm k6.
+
 - Phía ALB, từ 11:20 tới 11:39 UTC (cả hai lượt promote): 8.454 request, 0 lỗi 5xx của ALB và của target, 0 kết nối bị từ chối.
 - Bộ tải chạy trên máy một thành viên ghi 67 / 8.033 request (0,8 %) `Connection timed out` ở bước kết nối. Lỗi rải đều, kể cả lúc không deploy: lấy mẫu riêng ngoài lúc deploy vẫn hỏng 1 / 40. Vì vậy đây là lỗi mạng của máy đo, không phải do đổi màu. Muốn đo sạch thì chạy tải từ trong VPC.
 - Ngưỡng "ít nhất 50 request mỗi màu" của `canary_watch` đã chặn một lần promote thật khi traffic quá thấp. Đó là đúng ý đồ: không đủ mẫu thì không kết luận bản mới tốt.
@@ -264,6 +274,13 @@ Báo nhầm trong 5 phút không có lỗi: 0 với mọi cách, trên cả ba m
 - 61 phút tải đều: 6 alarm anomaly đều `OK`; 30 phút: 0 báo nhầm trên 15 alarm.
 - Alarm ngưỡng cố định bắt được lỗi 30 % sau 290,8 s, còn alarm anomaly 5xx thì không kêu. Đúng như giới hạn đã nêu ở §6.2: dải của CloudWatch cần lịch sử, mà ALB bị xóa mỗi buổi.
 
+**#38 trên lab, sáng 29/11.**
+- Canary lỗi ở §4.3 làm alarm `nt548-blue-5xx` kêu lúc 05:11:47.
+- Workflow `nt548-incident` (`source=watch`, `post=true`) mở **#96** lúc 05:16:13. Issue có bằng chứng: deploy `c457445` ngay trước alarm, mẫu log 500 của `harness-stub` tăng (387 dòng so với 3), và lệnh rollback gợi ý. Lab không có LLM nên dùng mẫu cố định.
+- Lượt chạy sau đó không mở issue mới và không thêm comment: mỗi đợt alarm chỉ báo một lần.
+- Hạn chế: lịch `schedule` của GitHub không chạy lượt nào trong khoảng 3 giờ dù công tắc đã bật, nên lượt mở #96 được chạy tay (`workflow_dispatch`). GitHub không đảm bảo lịch `schedule`; muốn chắc thì chạy watcher trên máy ops.
+- Hai lượt đầu hỏng vì runner thiếu `drain3` và `gh`; job tự cài từ #97.
+
 **LLMOps khác AIOps ở đâu** (ghi tiếp ở #18): AIOps dùng ML để vận hành *hệ thống*. LLMOps vận hành chính *model*: đánh giá phiên bản, canary model, theo dõi chất lượng câu trả lời.
 
 ## 7. DataOps (T5, #5)
@@ -287,6 +304,15 @@ _hohoangluan._ Hướng dẫn chi tiết: `05-dataops.md`.
 | Cả chuỗi | 67 s; mỗi lần harness lên mất 6 s |
 
 Trên AWS, đổi dữ liệu chỉ là đổi biến `data_release_<màu>`. Biến này nằm trong user-data, nên có launch template mới và ASG mới (§4.3): dữ liệu đi đúng đường blue/green và canary như code.
+
+**Trên lab `nt548`, sáng 29/11** (`nt548-deploy-aws`, `action=data`):
+
+| Lượt | Kết quả |
+|---|---|
+| `r-b` lên green ([run 46229477035](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46229477035)) | máy green ghi `data_check PASS`, container chạy `DATA_RELEASE=r-b`; canary 1.492 request, 0 lỗi; **promote** lúc 05:51:32 |
+| `r-b-drop` lên blue ([run 46230995690](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46230995690)) | máy blue ghi `data_check FAIL` và `data_check refused r-b-drop, not serving it`; blue không bao giờ healthy, green giữ 100 % traffic |
+
+Lượt `r-b-drop` chặn đúng, nhưng job đỏ vì `terraform apply` hết 10 phút chờ, chứ chưa in dòng `never got healthy`. State còn ghi `data_release_blue = r-b-drop`, nên lần deploy sau sẽ dựng lại bản hỏng. Lỗi này đang được sửa trong `deploy_aws.sh`.
 
 **Vì sao không dùng DVC, lakeFS, Great Expectations.** Định dạng release đã có sẵn phiên bản theo nội dung, hash và pointer nguyên tử. DVC và lakeFS sẽ làm lại phần đó, và lakeFS cần thêm server và S3. Great Expectations kéo nhiều phụ thuộc cho bảy kiểm chỉ khoảng 200 dòng. Nếu đưa dữ liệu thật lên AWS, DVC với remote S3 là bước tiếp hợp lý để chép release giữa các máy.
 
@@ -328,11 +354,11 @@ Hai thói quen giữ chi phí thấp:
 | 1 | PR có test đỏ không merge được | ✅ | `main` được bảo vệ từ 28/11: phải qua `pytest`, `web`, `lint-test`, `app-smoke` |
 | 2 | `aws-up` từ tài khoản trống tới URL chạy được, `aws-down` xóa sạch | ✅ | §2: bootstrap 54 s trên lab trống; `up` 208–337 s; `down` 147 s, không còn ALB / ASG / target group |
 | 3 | Merge → image `:sha` → deploy màu rảnh, canary 10 %, promote | ✅ | §4.3: merge #87 tự lên AWS, promote 11,5 phút sau merge |
-| 4 | Bản trả 500 → `canary_watch` tự rollback, màu cũ không thấy lỗi | ✅ Compose; một phần trên AWS | Compose: rollback 17 s, màu cũ 0 lỗi (§4, `MIDTERM.md` §4). AWS: canary tự rollback khi thiếu mẫu (§4.3); bơm lỗi 500 trên AWS thì alarm bắt (§5, AWS-22) |
+| 4 | Bản trả 500 → `canary_watch` tự rollback, màu cũ không thấy lỗi | ✅ Compose và AWS | Compose: rollback 17 s, màu cũ 0 lỗi (§4, `MIDTERM.md` §4). AWS 29/11: blue lỗi 14,5 % ở canary → tự rollback, green 0 lỗi trên 16.556 request (§4.3) |
 | 5 | Rollback tay < 1 phút; không rớt request khi đổi màu | ✅ | AWS: job rollback 31 s, traffic về hết sau 43,8 s; phía ALB 0 lỗi suốt hai lần promote. Compose: 5.726 request, 0 lỗi |
 | 6 | k6 tăng tải → ASG thêm máy; số trước / sau | ✅ | §3: 1 → 2 máy, p95 9,24 → 6,64 ms ở 10 VU; tự về 1 máy |
 | 7 | Dashboard và một alarm bắn thật | ✅ | §5: `green-unhealthy` kêu sau 299,5 s, có mail; `green-5xx` sau 290,8 s |
 | 8 | Canary 10 % cho `llm-fake v2`, eval gate chặn bản xấu | một phần | eval gate chặn bản lỗi 30 % và bản hỏng JSON (#16). Workflow canary model (#17) không bắt buộc, chưa làm |
-| 9 | `data_check` chặn release hỏng; đổi `r-a` → `r-b` qua blue/green | ✅ | §7: chặn `r-b-drop`; đổi và lùi trên harness thật |
+| 9 | `data_check` chặn release hỏng; đổi `r-a` → `r-b` qua blue/green | ✅ Compose; AWS chưa đo lùi | §7: chặn `r-b-drop`; đổi và lùi trên harness thật. AWS 29/11: `r-b` promote, `r-b-drop` bị `data_check` chặn |
 | 10 | Tổng chi phí AWS tới ngày nộp, kèm ảnh | đang ghi | §8 |
 

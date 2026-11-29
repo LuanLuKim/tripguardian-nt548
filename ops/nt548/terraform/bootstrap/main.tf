@@ -106,7 +106,7 @@ resource "aws_instance" "ops" {
   vpc_security_group_ids = [module.network.sg_ops_id]
   iam_instance_profile   = var.instance_profile_name
 
-  user_data = templatefile("${path.module}/ops_user_data.sh.tftpl", {
+  user_data = replace(templatefile("${path.module}/ops_user_data.sh.tftpl", { # LF on every checkout (see app_asg)
     db_password    = random_password.db.result
     runner_token   = var.runner_token
     runner_url     = var.runner_url
@@ -114,7 +114,7 @@ resource "aws_instance" "ops" {
     runner_labels  = var.runner_labels
     runner_version = var.runner_version
     tf_version     = var.terraform_version
-  })
+  }), "\r", "")
 
   metadata_options {
     http_tokens   = "required"

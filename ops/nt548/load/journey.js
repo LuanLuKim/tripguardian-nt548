@@ -21,7 +21,8 @@ export default function () {
   check(page, { 'page 200': (r) => r.status === 200 });
   http.get(`${BASE}/api/harness/me`, params);
   const v = http.get(`${BASE}/api/harness/nt548-version`, params);
-  check(v, { 'version 200': (r) => r.status === 200 });
+  // the stub answers 200; the real harness answers 401 "sign in first" to a signed-out user (both are fine)
+  check(v, { 'version 200|401': (r) => r.status === 200 || r.status === 401 });
   http.post(`${BASE}/api/harness/journeys`, '{}', params);
   sleep(Number(__ENV.THINK || 0.2));
 }

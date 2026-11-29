@@ -278,6 +278,12 @@ Biến môi trường:
 
 Sha của image là commit trên `main` mà `nt548-images` đã build xong: `git rev-parse origin/main`.
 
+### Bơm lỗi vào một màu
+
+`ops/nt548/fault_aws.sh <blue|green> <lỗi>` bơm lỗi kiểu `NT548_FAULT` (`500@0.3`, `503@0.3`, `delay:800`) vào màu đó, chạy stub harness. Dùng cho tiêu chí 4 (bơm vào màu rảnh rồi deploy) và #38 (bơm vào màu live để alarm kêu). `fault_aws.sh <màu> off` trả màu đó về harness mà user-data đã dựng, dùng để dọn sau khi thử.
+
+Script tạm dừng `HealthCheck` và `ReplaceUnhealthy` của ASG trong lúc dựng lại container. Nếu không dừng, ASG sẽ thay máy (buổi 29/11 green bị thay hai lần). Script luôn mở lại hai process này khi thoát. Nếu SSM lỗi hoặc target không healthy, script thoát 1 và để ASG thay máy sạch.
+
 Workflow `nt548-aws` chạy trên runner của lab:
 - **mỗi tối 23:00 giờ Việt Nam**: `down`, phòng khi ai quên. Destroy xong thì máy ops tự tắt sau 1 phút. Job vẫn kịp báo kết quả trước khi tắt.
 - **chạy tay**: `status`, `up` (máy ops phải đang chạy), `down`.

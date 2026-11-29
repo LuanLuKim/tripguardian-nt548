@@ -33,7 +33,9 @@ locals {
   asg_name = var.rollout == "replace" ? "${local.name}-v${aws_launch_template.app.latest_version}" : local.name
   ami_id   = var.ami_id != "" ? var.ami_id : data.aws_ssm_parameter.al2023[0].insecure_value
   repo_ref = var.repo_ref != "" ? var.repo_ref : (var.image_tag != "" ? var.image_tag : "main")
-  user_data = templatefile("${path.module}/user_data.sh.tftpl", {
+  # replace(): a Windows checkout without .gitattributes renders CRLF, the runner LF; the same release must give the
+  # same launch template, or a deploy from the runner rebuilds both colors (29/11).
+  user_data = replace(templatefile("${path.module}/user_data.sh.tftpl", {
     color        = var.color
     image_tag    = var.image_tag
     data_release = var.data_release
@@ -44,7 +46,7 @@ locals {
     repo_ref     = local.repo_ref
     log_group    = var.log_group
     region       = var.region
-  })
+  }), "\r", "")
   tags = merge(var.tags, {
     project      = "nt548"
     color        = var.color

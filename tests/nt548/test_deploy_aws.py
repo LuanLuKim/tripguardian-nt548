@@ -18,7 +18,7 @@ if not BASH or (os.name == "nt" and "system32" in BASH.lower()):  # WSL's bash.e
     pytest.skip("needs a POSIX bash", allow_module_level=True)
 
 FAKE_TF = r'''
-import json, sys
+import json, os, sys
 from pathlib import Path
 state = Path(sys.argv[1]); args = sys.argv[2:]
 s = json.loads(state.read_text())
@@ -34,9 +34,15 @@ if "output" in args:
 elif "apply" in args:
     v = dict(a.split("=", 1) for a in (args[i + 1] for i, x in enumerate(args) if x == "-var"))
     v["weight_blue"] = int(v["weight_blue"])
+    # FAKE_TF_FAIL_DATA (comma list): an apply with such a data release fails like wait_for_elb_capacity on AWS,
+    # after the state already took the new values (as a real errored apply leaves it)
+    failed = bool({v["data_release_blue"], v["data_release_green"]} &
+                  set(filter(None, os.environ.get("FAKE_TF_FAIL_DATA", "").split(","))))
     s["vars"] = v
-    s["applies"].append(v)
+    s["applies"].append({**v, "failed": True} if failed else v)
     state.write_text(json.dumps(s))
+    if failed:
+        sys.exit("Error: waiting for Auto Scaling Group capacity: timeout")
 '''
 
 # canary_watch.py cloudwatch stand-in: records its arguments, exits FAKE_CANARY (0 promote, 1 roll back)
@@ -134,7 +140,7 @@ def test_unhealthy_idle_color_never_gets_traffic(env):
     run(env, "deploy", "sha1")
     p, s = run(env, "deploy", "sha2", FAKE_UNHEALTHY_GREEN="0")
     assert p.returncode == 1
-    assert weights(s)[1:] == [("sha1", "sha2", 100)]
+    assert weights(s)[1:] == [("sha1", "sha2", 100), ("sha1", "sha1", 100)]  # green applied back to sha1
     assert "never got healthy" in p.stdout
 
 
@@ -198,7 +204,7 @@ def test_failed_refresh_never_gets_traffic(env):
     run(env, "deploy", "sha1")
     p, s = run(env, "deploy", "sha2", FAKE_REFRESH_GREEN="Failed")
     assert p.returncode == 1
-    assert weights(s)[1:] == [("sha1", "sha2", 100)]
+    assert weights(s)[1:] == [("sha1", "sha2", 100), ("sha1", "sha1", 100)]  # green applied back to sha1
     assert "never got healthy" in p.stdout
 
 
@@ -234,8 +240,37 @@ def test_data_release_that_never_gets_healthy_keeps_the_old_data_live(env):
     run(env, "deploy", "sha1")
     p, s = run(env, "data", "r-b-drop", FAKE_UNHEALTHY_GREEN="0")
     assert p.returncode == 1
-    assert data(s)[1:] == [("sha1", "sha1", 100, "r-a", "r-b-drop")]
+    assert data(s)[1:] == [("sha1", "sha1", 100, "r-a", "r-b-drop"), ("sha1", "sha1", 100, "r-a", "r-a")]
     assert "data r-b-drop: green never got healthy, traffic stayed on blue" in p.stdout
+
+
+def test_idle_apply_that_fails_restores_the_idle_color(env):
+    # rollout = replace: terraform apply itself waits for the new group and fails when data_check refuses the release
+    run(env, "deploy", "sha1")
+    p, s = run(env, "data", "r-b-drop", FAKE_TF_FAIL_DATA="r-b-drop")
+    assert p.returncode == 1
+    assert data(s)[1:] == [("sha1", "sha1", 100, "r-a", "r-b-drop"), ("sha1", "sha1", 100, "r-a", "r-a")]
+    assert s["applies"][1].get("failed") and not s["applies"][2].get("failed")
+    assert "data r-b-drop: green never got healthy, traffic stayed on blue" in p.stdout
+    assert s["vars"]["data_release_green"] == "r-a"
+
+
+def test_rollback_after_a_failed_release_goes_to_the_restored_color(env):
+    # before the fix the state kept r-b-drop on green, and a rollback sent all traffic to it
+    run(env, "deploy", "sha1")
+    run(env, "data", "r-b-drop", FAKE_TF_FAIL_DATA="r-b-drop")
+    p, s = run(env, "rollback")
+    assert p.returncode == 0, p.stderr
+    assert data(s)[-1] == ("sha1", "sha1", 0, "r-a", "r-a")
+
+
+def test_restore_that_fails_says_so(env):
+    run(env, "deploy", "sha1")
+    p, s = run(env, "data", "r-b-drop", FAKE_TF_FAIL_DATA="r-b-drop,r-a")
+    assert p.returncode == 1
+    assert len(s["applies"]) == 3  # first deploy, failed release, failed restore; no canary
+    assert "green never got healthy and restoring it failed" in p.stdout
+    assert "deploy_aws.sh status" in p.stdout
 
 
 def test_data_release_needs_a_running_environment_and_a_release_name(env):

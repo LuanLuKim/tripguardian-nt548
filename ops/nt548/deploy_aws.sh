@@ -15,6 +15,8 @@
 # runs now; without them (first deploy, empty state) both colors get <sha> and blue takes all traffic.
 # A release changes one thing on the idle color and copies the other from the live color: a code deploy carries the
 # live data release, a data release carries the live image, so neither undoes the last change of the other.
+# An idle color that never gets healthy (with rollout = replace, apply itself fails waiting for the new group) is
+# applied back to its previous image and data, so a later rollback never sends traffic to it.
 # It changes AWS only through `terraform apply`; the aws calls (target health, instance refreshes, CloudWatch metrics
 # in canary_watch.py) only read.
 #
@@ -138,6 +140,18 @@ weights() {  # weights <live color> <weight of the idle color> -> weight_blue
   if [ "$live" = blue ]; then echo $(( 100 - idle_w )); else echo "$idle_w"; fi
 }
 
+restore_idle() {  # restore_idle <tag_blue> <tag_green> <live> <what>: the idle color back on its previous release
+  # Reads idle and prev_data, locals of release(), its only caller.
+  if [ "$idle" = blue ]; then DATA_BLUE=$prev_data; else DATA_GREEN=$prev_data; fi
+  log "restoring $idle to image $([ "$idle" = blue ] && echo "$1" || echo "$2"), data $prev_data"
+  if apply "$1" "$2" "$(weights "$3" 0)"; then
+    summary "$4: $idle never got healthy, traffic stayed on $3"
+  else
+    summary "$4: $idle never got healthy and restoring it failed, traffic stayed on $3: check with deploy_aws.sh status"
+  fi
+  return 1
+}
+
 live_color() { if [ "${WEIGHT_BLUE:-100}" -ge 50 ]; then echo blue; else echo green; fi; }
 
 release() {  # release <image-sha|""> <data release|"">: one of the two changes on the idle color
@@ -160,8 +174,11 @@ release() {  # release <image-sha|""> <data release|"">: one of the two changes 
     return 0
   fi
   live=$(live_color); idle=$([ "$live" = blue ] && echo green || echo blue)
-  local live_tag live_data
+  local live_tag live_data prev_data rb rg
   if [ "$live" = blue ]; then live_tag=$TAG_BLUE live_data=$DATA_BLUE; else live_tag=$TAG_GREEN live_data=$DATA_GREEN; fi
+  # what the idle color runs now, to go back to when the new release never gets healthy
+  if [ "$idle" = blue ]; then prev_data=$DATA_BLUE; else prev_data=$DATA_GREEN; fi
+  rb=$TAG_BLUE rg=$TAG_GREEN
   if [ "$idle" = blue ]; then
     tb=${sha:-$live_tag}; tg=$TAG_GREEN; DATA_BLUE=${data:-$live_data}
   else
@@ -170,10 +187,8 @@ release() {  # release <image-sha|""> <data release|"">: one of the two changes 
   log "live=$live idle=$idle: $idle gets image $([ "$idle" = blue ] && echo "$tb" || echo "$tg")," \
     "data $([ "$idle" = blue ] && echo "$DATA_BLUE" || echo "$DATA_GREEN")"
 
-  apply "$tb" "$tg" "$(weights "$live" 0)"
-  if ! wait_refresh "$idle" || ! wait_healthy "$idle"; then
-    summary "$what: $idle never got healthy, traffic stayed on $live"
-    return 1
+  if ! apply "$tb" "$tg" "$(weights "$live" 0)" || ! wait_refresh "$idle" || ! wait_healthy "$idle"; then
+    restore_idle "$rb" "$rg" "$live" "$what" || return 1   # always 1
   fi
   apply "$tb" "$tg" "$(weights "$live" "$CANARY_WEIGHT")"
   if ! watch_canary "$idle"; then

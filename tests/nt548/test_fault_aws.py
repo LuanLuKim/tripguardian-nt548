@@ -43,7 +43,10 @@ elif sub == ["ssm", "send-command"]:
 elif sub == ["ssm", "get-command-invocation"]:
     print(os.environ.get("FAKE_SSM_STATUS", "Success") if "Status" in " ".join(args) else "out")
 elif sub == ["elbv2", "describe-target-health"]:
-    print("unhealthy" if os.environ.get("FAKE_UNHEALTHY") else "healthy")
+    # FAKE_HEALTH_SEQ: one state per call, the last one repeats
+    seq = os.environ.get("FAKE_HEALTH_SEQ", "unhealthy" if os.environ.get("FAKE_UNHEALTHY") else "healthy").split(",")
+    n = sum(1 for c in s["aws"] if c[:2] == sub) - 1
+    print(seq[min(n, len(seq) - 1)])
 '''
 
 
@@ -60,7 +63,8 @@ def env(tmp_path):
         wrapper.chmod(0o755)
     return {"state": state, "env": {**os.environ, "TERRAFORM": (tmp_path / "terraform").as_posix(),
                                     "AWS": (tmp_path / "aws").as_posix(), "PYTHON": py,
-                                    "HEALTH_TIMEOUT": "1", "HEALTH_POLL": "0", "SSM_TIMEOUT": "1"}}
+                                    "HEALTH_TIMEOUT": "1", "HEALTH_POLL": "0", "HEALTHY_STREAK": "1",
+                                    "SSM_TIMEOUT": "1"}}
 
 
 def run(env, *args, **extra):
@@ -116,6 +120,16 @@ def test_resumes_when_target_never_healthy(env):
     p, s = run(env, "blue", "500@0.3", FAKE_UNHEALTHY="1", HEALTH_TIMEOUT="0")
     assert p.returncode == 1
     assert calls(s)[-1] == ["autoscaling", "resume-processes"]
+
+
+def test_needs_a_streak_of_healthy_readings(env):
+    # right after the rebuild the ELB may still report the old "healthy" (it needs 3 failed checks to flip):
+    # one healthy reading is not enough, only HEALTHY_STREAK in a row are
+    p, s = run(env, "blue", "500@0.3", FAKE_HEALTH_SEQ="healthy,unhealthy,healthy", HEALTHY_STREAK="3",
+               HEALTH_TIMEOUT="30")
+    assert p.returncode == 0, p.stderr
+    before_set = calls(s)[:calls(s).index(["autoscaling", "set-instance-health"])]
+    assert before_set.count(["elbv2", "describe-target-health"]) == 5  # healthy, unhealthy, then 3 healthy
 
 
 @pytest.mark.parametrize("n", ["0", "2"])

@@ -1,0 +1,9 @@
+# Ops files are LF in every checkout: Terraform renders user-data from them, and a CRLF copy on Windows gives a
+# different launch template than the runner's LF copy (29/11). Only these types, so syncs from TripGuardian stay small.
+*.sh     text eol=lf
+*.tftpl  text eol=lf
+*.tf     text eol=lf
+*.py     text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.js     text eol=lf

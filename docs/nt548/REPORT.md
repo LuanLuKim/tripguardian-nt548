@@ -342,7 +342,9 @@ Số **Used** đọc ở bảng Learner Lab (cộng dồn cả lab, cập nhật
 | Lab | Ngày | Dựng gì | Used (USD / 50) |
 |---|---|---|---|
 | `nt548-dl` (dinhlong06) | 27–28/11 | R2, bootstrap, 3 lượt up / down, scale-out, bơm lỗi, 61 phút tải đều | 3,90 cuối buổi trước; 6,90 lúc 11:53 ngày 28/11 (AWS-34) |
-| `nt548` (LuanLuKim) | 28–29/11 | bootstrap, `aws.sh up` / `down` mỗi buổi, deploy và rollback qua runner, đổi dữ liệu, k6 | _chưa ghi: chủ lab đọc ở trang Learner Lab_ |
+| `nt548` (LuanLuKim) | 28–29/11 | bootstrap, `aws.sh up` / `down` mỗi buổi, deploy và rollback qua runner, đổi dữ liệu, k6 | 1,50 (đọc ngày 02/12) |
+
+Tổng hai lab: **8,40 USD**, tức 8,4 % hạn mức 100 USD của hai thành viên.
 
 Hai thói quen giữ chi phí thấp:
 - `aws.sh down` cuối mỗi buổi, cộng lượt `down` tự động lúc 23:00;
@@ -377,5 +379,5 @@ Hai thói quen giữ chi phí thấp:
 | 7 | Dashboard và một alarm bắn thật | ✅ | §5: `green-unhealthy` kêu sau 299,5 s, có mail; `green-5xx` sau 290,8 s |
 | 8 | Canary 10 % cho `llm-fake v2`, eval gate chặn bản xấu | một phần | eval gate chặn bản lỗi 30 % và bản hỏng JSON (#16). Workflow canary model (#17) không bắt buộc, chưa làm |
 | 9 | `data_check` chặn release hỏng; đổi `r-a` → `r-b` qua blue/green | ✅ Compose và AWS | §7: chặn `r-b-drop`; đổi và lùi trên harness thật. AWS 29/11: `r-b` promote, `r-b-drop` bị `data_check` chặn, lùi `r-b` → `r-a` trong 11 s |
-| 10 | Tổng chi phí AWS tới ngày nộp, kèm ảnh | một phần | §8: lab `nt548-dl` 6,90 USD có ảnh (AWS-34); lab `nt548` chưa ghi số |
+| 10 | Tổng chi phí AWS tới ngày nộp, kèm ảnh | ✅ | §8: hai lab dùng 8,40 / 100 USD (`nt548-dl` 6,90 có ảnh AWS-34; `nt548` 1,50) |
 

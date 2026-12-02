@@ -312,7 +312,16 @@ Trên AWS, đổi dữ liệu chỉ là đổi biến `data_release_<màu>`. Bi�
 | `r-b` lên green ([run 46229477035](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46229477035)) | máy green ghi `data_check PASS`, container chạy `DATA_RELEASE=r-b`; canary 1.492 request, 0 lỗi; **promote** lúc 05:51:32 |
 | `r-b-drop` lên blue ([run 46230995690](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46230995690)) | máy blue ghi `data_check FAIL` và `data_check refused r-b-drop, not serving it`; blue không bao giờ healthy, green giữ 100 % traffic |
 
-Lượt `r-b-drop` chặn đúng, nhưng job đỏ vì `terraform apply` hết 10 phút chờ, chứ chưa in dòng `never got healthy`. State còn ghi `data_release_blue = r-b-drop`, nên lần deploy sau sẽ dựng lại bản hỏng. Lỗi này đang được sửa trong `deploy_aws.sh`.
+Lượt `r-b-drop` chặn đúng, nhưng job đỏ vì `terraform apply` hết 10 phút chờ, chứ chưa in dòng `never got healthy`. State còn ghi `data_release_blue = r-b-drop`, nên lần deploy sau sẽ dựng lại bản hỏng. #101 (merge 02/12) sửa `deploy_aws.sh`: màu rảnh không healthy thì `apply` trả màu đó về release cũ. Bản sửa có test với `terraform` / `aws` giả, chưa chạy lại trên lab.
+
+**Trên lab `nt548`, chiều 29/11** (lab dựng lại từ đầu, k6 chạy suốt):
+
+| Lượt | Kết quả |
+|---|---|
+| `r-b` lên green ([run 46233701045](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46233701045)) | canary: green 2.140 request, 0 lỗi, p95 12 ms; blue 20.840 request, 0 lỗi, p95 11 ms; **promote** lúc 06:39:48, blue giữ `r-a` để lùi |
+| Lùi dữ liệu `action=rollback` ([run 46234547092](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46234547092)) | script đổi green → blue trong 11 s, cả job 49 s. Sau đó blue phục vụ `r-a`, green giữ `r-b` ở trạng thái rảnh |
+
+Lùi dữ liệu không dựng máy mới: màu cũ vẫn chạy release cũ, nên chỉ cần đổi trọng số.
 
 **Vì sao không dùng DVC, lakeFS, Great Expectations.** Định dạng release đã có sẵn phiên bản theo nội dung, hash và pointer nguyên tử. DVC và lakeFS sẽ làm lại phần đó, và lakeFS cần thêm server và S3. Great Expectations kéo nhiều phụ thuộc cho bảy kiểm chỉ khoảng 200 dòng. Nếu đưa dữ liệu thật lên AWS, DVC với remote S3 là bước tiếp hợp lý để chép release giữa các máy.
 
@@ -359,6 +368,6 @@ Hai thói quen giữ chi phí thấp:
 | 6 | k6 tăng tải → ASG thêm máy; số trước / sau | ✅ | §3: 1 → 2 máy, p95 9,24 → 6,64 ms ở 10 VU; tự về 1 máy |
 | 7 | Dashboard và một alarm bắn thật | ✅ | §5: `green-unhealthy` kêu sau 299,5 s, có mail; `green-5xx` sau 290,8 s |
 | 8 | Canary 10 % cho `llm-fake v2`, eval gate chặn bản xấu | một phần | eval gate chặn bản lỗi 30 % và bản hỏng JSON (#16). Workflow canary model (#17) không bắt buộc, chưa làm |
-| 9 | `data_check` chặn release hỏng; đổi `r-a` → `r-b` qua blue/green | ✅ Compose; AWS chưa đo lùi | §7: chặn `r-b-drop`; đổi và lùi trên harness thật. AWS 29/11: `r-b` promote, `r-b-drop` bị `data_check` chặn |
+| 9 | `data_check` chặn release hỏng; đổi `r-a` → `r-b` qua blue/green | ✅ Compose và AWS | §7: chặn `r-b-drop`; đổi và lùi trên harness thật. AWS 29/11: `r-b` promote, `r-b-drop` bị `data_check` chặn, lùi `r-b` → `r-a` trong 11 s |
 | 10 | Tổng chi phí AWS tới ngày nộp, kèm ảnh | đang ghi | §8 |
 

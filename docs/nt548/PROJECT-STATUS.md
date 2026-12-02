@@ -1,6 +1,6 @@
 # Tổng kết đồ án NT548 nhóm 8: đã làm, đang làm, vận hành ra sao
 
-> Ghi ngày 28/11/2026, hạn nộp 04/12/2026. Số đo và bằng chứng chi tiết nằm ở `REPORT.md`. File này trả lời bốn câu: dùng công nghệ gì, làm thế nào, DataOps và AIOps đang chạy ra sao, và còn lại việc gì. Tiến độ từng việc theo dõi trong GitHub issue.
+> Ghi ngày 28/11/2026, cập nhật 02/12/2026; hạn nộp 04/12/2026. Số đo và bằng chứng chi tiết nằm ở `REPORT.md`. File này trả lời bốn câu: dùng công nghệ gì, làm thế nào, DataOps và AIOps đang chạy ra sao, và còn lại việc gì. Tiến độ từng việc theo dõi trong GitHub issue.
 
 ## 1. Đồ án làm gì
 
@@ -66,14 +66,14 @@ flowchart LR
 | CI (T9, #1) | LuanLuKim | `test.yml` xanh trên checkout sạch: 5.542 test; `main` được bảo vệ | – |
 | Image, Compose (#2) | DontMadWhenBad | 3 image, `app-smoke`, `app-real` (harness thật + Postgres) | – |
 | Blue/green, canary Compose (#3) | DontMadWhenBad | tự rollback trong 17 s, màu cũ 0 lỗi; đổi màu 0 lỗi trên 5.726 request | – |
-| Deploy lên AWS (#29) | LuanLuKim | merge → promote sau 11,5 phút, không ai bấm; rollback tay trong 31 s; canary tự lùi khi thiếu mẫu; lượt tự động không dựng lại môi trường đã tắt (#89) | trên lab: bản lỗi thật bị canary lùi (tiêu chí 4) |
-| Hạ tầng AWS (T8, #21–#27) | dinhlong06 | bootstrap 54 s; `up` 208–337 s; `down` 147 s; scale-out 1 → 2 máy; tự lành; 35 test case AWS-xx | AWS-14 chạy lại với `main` mới; AWS-33 (lượt 23:00 gặp lab đang chạy); AWS-35 (người khác làm theo checklist) |
-| Monitoring (#26) | dinhlong06 | dashboard 7 ô; alarm `unhealthy` kêu sau 299,5 s, `5xx` sau 290,8 s, có mail | ảnh chụp cho báo cáo |
-| AIOps (T4, #4) | LuanLuKim, DontMadWhenBad | xem §6; chạy định kỳ đã merge (#90) | kiểm trên lab |
-| DataOps (T5, #5) | hohoangluan | xem §5; bước AWS đã merge (#92) | chạy trên lab |
+| Deploy lên AWS (#29) | LuanLuKim | merge → promote sau 11,5 phút, không ai bấm; rollback tay trong 31 s; canary tự lùi khi thiếu mẫu; lượt tự động không dựng lại môi trường đã tắt (#89). 29/11: bản lỗi thật bị canary lùi (blue 14,5 % 5xx, green 0 lỗi); merge #100 → promote sau 11 phút 39 giây; màu rảnh hỏng thì trả về bản cũ (#101) | #101 chưa chạy lại trên lab |
+| Hạ tầng AWS (T8, #21–#27) | dinhlong06 | bootstrap 54 s; `up` 208–337 s; `down` 147 s; scale-out 1 → 2 máy; tự lành; 35 test case AWS-xx; AWS-14 đo lại 28/11 (ASG mới trong 276 s, màu live 0 lỗi); ảnh bằng chứng (#99) | AWS-03, AWS-07 (runner trên lab `nt548-dl`, #86); AWS-33 (lượt 23:00 gặp lab đang chạy); AWS-35 (người khác làm theo checklist) |
+| Monitoring (#26) | dinhlong06 | dashboard 7 ô; alarm `unhealthy` kêu sau 299,5 s, `5xx` sau 290,8 s, có mail; ảnh dashboard, alarm, mail (#99) | – |
+| AIOps (T4, #4) | LuanLuKim, DontMadWhenBad | xem §6; chạy định kỳ trên lab 29/11 tự mở #96 (#90, #97) | #17 không bắt buộc |
+| DataOps (T5, #5) | hohoangluan | xem §5; trên lab 29/11: đổi `r-b`, chặn `r-b-drop`, lùi về `r-a` trong 11 s | – |
 | K8s demo (#6) | DontMadWhenBad | `kind` trong CI: blue/green bằng `selector`, scale 3 pod | – |
-| Sync upstream (#7) | dinhlong06 | `nt548-upstream-sync.yml` (#91) | lượt chạy đầu: gỡ xung đột `README.md`, `.gitignore` |
-| Báo cáo, slide (#7) | cả nhóm | `REPORT.md` có §10 đối chiếu 10 tiêu chí (#88) | slide (DontMadWhenBad), số chi phí theo ngày, ảnh chụp |
+| Sync upstream (#7) | dinhlong06 | `nt548-upstream-sync.yml` (#91) chạy xanh mỗi ngày; xung đột lượt đầu gỡ tay (#94, #95) | – |
+| Báo cáo, slide (#7) | cả nhóm | `REPORT.md` §10: 9/10 tiêu chí đạt, tiêu chí 8 một phần; chi phí hai lab 8,40 USD (#102, #103) | slide (DontMadWhenBad), diễn tập demo có quay màn hình |
 
 ## 5. DataOps đang vận hành ra sao (T5, hohoangluan)
 
@@ -99,10 +99,12 @@ Journey của người dùng ghim release tại lúc tạo. Dữ liệu thật n
 - Mỗi lần phát hành chỉ thay một thứ: deploy code giữ release dữ liệu của màu live, đổi dữ liệu giữ image của màu live (sửa trong PR #92).
 - Dọn release cũ chỉ khi không còn journey nào ghim nó.
 
-**Còn phải chạy trên lab** (buổi lab sau, khoảng 20 phút):
-1. `action=data data_release=r-b`, rồi kiểm API trả nơi của `r-b`;
-2. `data_release=r-b-drop` phải dừng ở gate, traffic không đổi;
-3. `rollback` về `r-a`.
+**Đã chạy trên lab `nt548` ngày 29/11** (`REPORT.md` §7):
+1. `action=data data_release=r-b`: máy ghi `data_check PASS`, canary 0 lỗi, promote;
+2. `data_release=r-b-drop`: máy ghi `data_check FAIL`, không bao giờ healthy, traffic không đổi;
+3. `rollback` về `r-a`: 11 s, cả job 49 s.
+
+Lượt 2 để lại `data_release_blue = r-b-drop` trong state. #101 sửa: màu rảnh không lên được thì `apply` trả nó về release cũ.
 
 **Kiểm repo gốc TripGuardian (28/11).** `hohoangluan/tripguardian` có 3 commit mới ngày 27/11:
 - xóa thư mục công cụ agent / editor (`.claude/`, `.agents/`, `.cursor/`);
@@ -121,7 +123,7 @@ Chuỗi **quan sát → phát hiện → chẩn đoán → hành động**:
 | Phát hiện trên log (#37) | `log_patterns.py` (Drain3): mẫu ERROR mới, hoặc tăng ≥ 3 lần | xong. Bắt sớm nhất: 5 s ở ca deploy lỗi |
 | Bơm lỗi và đo (#39) | `fault_eval.py`: 5 kịch bản, MTTD / MTTR / báo nhầm | xong. Canary tự rollback bản lỗi sau 21,6 s; 0 báo nhầm |
 | Chẩn đoán (#38) | `incident.py`: gom bằng chứng E1…En (alarm, metric, detector, mẫu log, deploy gần nhất), luật cố định + LLM tùy chọn, mở issue `incident` | xong; trên lab chỉ đúng màu green từ alarm thật |
-| Chạy định kỳ (#38, **PR #90**) | `nt548-incident.yml` chạy 10 phút một lần trên runner của lab, chỉ khi lab bật | đã merge, chưa chạy trên lab. Mỗi lần alarm kêu (một *episode*) chỉ báo một lần, không spam issue |
+| Chạy định kỳ (#38, **PR #90**) | `nt548-incident.yml` chạy 10 phút một lần trên runner của lab, chỉ khi lab bật | chạy trên lab 29/11: alarm `nt548-blue-5xx` lúc 05:11 tự mở #96, chỉ đúng deploy lỗi và mẫu log HTTP 500. Mỗi lần alarm kêu (một *episode*) chỉ báo một lần |
 | Hành động | chỉ `canary_watch` được tự rollback; lệnh khác chỉ gợi ý, người quyết định | xong |
 | LLMOps (#16, #17) | eval gate (xong); canary model (#17) | **không bắt buộc**, chưa làm #17 (tiêu chí 8 "một phần") |
 
@@ -130,7 +132,7 @@ Rủi ro LLM bịa nguyên nhân được chặn như sau:
 - Mỗi giả thuyết phải dẫn mã bằng chứng có thật; sai thì bỏ cả câu trả lời và dùng luật cố định.
 - Lệnh gợi ý chỉ đến từ luật cố định.
 
-**Còn phải chạy trên lab:** bơm `NT548_FAULT=500@0.3` để alarm kêu, rồi xem issue `incident` tự mở trong khoảng 10 phút và không bị lặp.
+Bơm lỗi trên AWS dùng `ops/nt548/fault_aws.sh <màu> <lỗi>` (#98). Chạy được từ Git Bash trên Windows từ #104.
 
 ## 7. PR ngày 28/11 (đã merge tối 28/11)
 
@@ -143,17 +145,30 @@ Rủi ro LLM bịa nguyên nhân được chặn như sau:
 
 #89 merge trước #92, vì cùng sửa `deploy_aws.sh`.
 
-Cần chủ repo làm thêm một việc cho #91: bật Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+Cài đặt repo cho #91 ("Allow GitHub Actions to create and approve pull requests") đã bật.
+
+**PR từ 29/11 tới 02/12 (đã merge):**
+
+| PR | Tài khoản | Việc |
+|---|---|---|
+| #95 | dinhlong06 | sync TripGuardian `bd6e9a5`, gỡ xung đột tay |
+| #97 | dinhlong06 | job incident tự cài `drain3` và `gh` trên runner |
+| #98 | hohoangluan | 3 lỗi buổi lab 29/11: CRLF, bơm lỗi trên AWS (`fault_aws.sh`), check k6 |
+| #99 | dinhlong06 | ảnh bằng chứng AWS (`docs/nt548/aws-lab/`) |
+| #100 | dinhlong06 | số buổi lab sáng 29/11 vào `REPORT.md` |
+| #101 | dinhlong06 | `deploy_aws.sh` trả màu rảnh hỏng về bản cũ |
+| #102 | hohoangluan | `REPORT.md`: tiêu chí 9 trên AWS |
+| #103 | DontMadWhenBad | `REPORT.md`: thời gian merge → promote của #100, chi phí, tiêu chí 10 |
+| #104 | dinhlong06 | `fault_aws.sh` chạy được từ Git Bash |
 
 ## 8. Việc còn lại tới 04/12
 
 | Việc | Ai | Cần lab | Ghi chú |
 |---|---|---|---|
-| Buổi lab demo chung (khoảng 2 giờ, khoảng 0,3 USD) | chủ dự án mở lab | có | trong một buổi: bản lỗi bị canary lùi (tiêu chí 4); `data r-b` / `r-b-drop` / rollback (tiêu chí 9); alarm → issue tự mở (#38); k6 chạy từ máy ops qua SSM; diễn tập demo từ đầu tới cuối, có quay màn hình |
-| AWS-14, AWS-33, AWS-35 | dinhlong06 | lab `nt548-dl` | xem #81, #83 |
-| Ảnh chụp cho báo cáo | dinhlong06 chụp, chủ dự án duyệt | – | trên Drive |
-| Số chi phí theo ngày | chủ dự án | – | `REPORT.md` §8, `08-aws-infra.md` |
 | Slide | DontMadWhenBad | – | mỗi tiêu chí ở `REPORT.md` §10 một slide |
-| Cập nhật `REPORT.md` sau buổi lab | – | – | §4 (tiêu chí 4), §7 (DataOps trên AWS), §6 (#38 định kỳ) |
+| Diễn tập demo có quay màn hình | chủ dự án mở lab | có | bản lỗi bị canary lùi, đổi / lùi dữ liệu, alarm → issue; k6 chạy từ máy ops |
+| Thử #101 trên lab | chủ dự án | có, khoảng 20 phút | không bắt buộc; `REPORT.md` đang ghi "chưa chạy lại trên lab" |
+| AWS-03, AWS-07, AWS-33, AWS-35 | dinhlong06 | lab `nt548-dl` | xem #80, #83, #86; không ảnh hưởng tiêu chí nào ở `REPORT.md` §10 |
+| Ảnh số Used của lab `nt548` | chủ dự án | – | số 1,50 USD đã ghi ở `REPORT.md` §8, còn thiếu ảnh |
 
 Quy tắc khi tắt lab: đặt `NT548_DEPLOY_ENABLED=false` **trước** khi `aws.sh down`. Từ #89, lượt deploy tự động không còn dựng lại môi trường, nhưng tắt công tắc trước vẫn là thói quen an toàn.

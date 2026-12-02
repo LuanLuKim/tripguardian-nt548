@@ -130,6 +130,7 @@ _LuanLuKim, DontMadWhenBad._ Hướng dẫn chi tiết: `01-ci-cd.md`. Phần c�
 - Workflow chỉ chạy khi admin bật `NT548_DEPLOY_ENABLED`. Dự phòng khi runner hỏng: chạy trên runner GitHub với credential tạm trong Environment `nt548-aws`.
 - 7 test chạy script với `terraform` / `aws` giả: thứ tự trọng số, màu hỏng không nhận traffic, canary hỏng thì lùi, tag lạ bị từ chối.
 - Learner Lab chặn instance refresh, nên màu rảnh nhận image bằng một ASG mới: `apply` dựng ASG mới, chờ healthy, rồi xóa ASG cũ (#87, §2).
+- Màu rảnh không bao giờ healthy (ví dụ `data_check` từ chối release) thì script `apply` trả màu đó về image và release cũ, để state không giữ bản hỏng (#101, merge 02/12). Có test với `terraform` / `aws` giả, chưa chạy lại trên lab.
 
 **Chạy thật trên lab `nt548`, 28/11** (runner `nt548-ops`, harness thật, tải nền khoảng 8 request mỗi giây vào ALB):
 
@@ -146,6 +147,13 @@ _LuanLuKim, DontMadWhenBad._ Hướng dẫn chi tiết: `01-ci-cd.md`. Phần c�
 |---|---|---|
 | Blue (rảnh) chạy stub bơm `500@0.3`, deploy lên blue ([run 46227671692](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46227671692)) | canary 10 %: blue 1.896 request, 274 lỗi 5xx (14,5 %); green 16.556 request, 0 lỗi 5xx | **tự rollback** lúc 05:12:02: `5xx 14.5% on the new color against 0.0% on the old one`. Traffic về green 100 % lúc 05:12:11 |
 | Merge #97 vào `main` ([run 46229435494](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46229435494)) | canary blue 1.792 request, 0 lỗi; p95 13 ms so với 10 ms | **promote** blue lúc 05:41:00, 11,5 phút sau merge (05:29:26) |
+
+**Chạy thật trên lab `nt548`, chiều 29/11** (lab dựng lại từ đầu, k6 chạy suốt):
+
+| Lượt | Diễn biến | Kết quả |
+|---|---|---|
+| Merge #100 vào `main`, không ai bấm gì ([run 46234705891](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46234705891)) | canary: green 1.760 request, 0 lỗi, p95 10 ms; blue 19.349 request, 0 lỗi, p95 14 ms | **promote** green lúc 06:53:35, **11 phút 39 giây** sau merge (06:41:58) |
+| Rollback tay `action=rollback` ([run 46235557933](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/46235557933)) | chỉ đổi trọng số | script 10 s, cả job 35 s |
 
 - Lượt rollback ở trên là bản lỗi thật trên AWS: màu cũ (green) 0 lỗi suốt canary, người dùng chỉ thấy lỗi trong 10 % traffic của canary.
 - Một lượt deploy dữ liệu khi k6 đã dừng tự lùi vì `0 requests on the new color, need 50`. Lỗi an toàn, nhưng từ đó mọi deploy trên lab đều chạy kèm k6.
@@ -333,8 +341,10 @@ Số **Used** đọc ở bảng Learner Lab (cộng dồn cả lab, cập nhật
 
 | Lab | Ngày | Dựng gì | Used (USD / 50) |
 |---|---|---|---|
-| `nt548-dl` (dinhlong06) | 27–28/11 | R2, bootstrap, 3 lượt up / down, scale-out, bơm lỗi, 61 phút tải đều | 3,90 |
-| `nt548` (LuanLuKim) | 28/11 | bootstrap, `aws.sh up`, deploy qua runner | _ghi số Used cuối buổi_ |
+| `nt548-dl` (dinhlong06) | 27–28/11 | R2, bootstrap, 3 lượt up / down, scale-out, bơm lỗi, 61 phút tải đều | 3,90 cuối buổi trước; 6,90 lúc 11:53 ngày 28/11 (AWS-34) |
+| `nt548` (LuanLuKim) | 28–29/11 | bootstrap, `aws.sh up` / `down` mỗi buổi, deploy và rollback qua runner, đổi dữ liệu, k6 | 1,50 (đọc ngày 02/12) |
+
+Tổng hai lab: **8,40 USD**, tức 8,4 % hạn mức 100 USD của hai thành viên.
 
 Hai thói quen giữ chi phí thấp:
 - `aws.sh down` cuối mỗi buổi, cộng lượt `down` tự động lúc 23:00;
@@ -369,5 +379,5 @@ Hai thói quen giữ chi phí thấp:
 | 7 | Dashboard và một alarm bắn thật | ✅ | §5: `green-unhealthy` kêu sau 299,5 s, có mail; `green-5xx` sau 290,8 s |
 | 8 | Canary 10 % cho `llm-fake v2`, eval gate chặn bản xấu | một phần | eval gate chặn bản lỗi 30 % và bản hỏng JSON (#16). Workflow canary model (#17) không bắt buộc, chưa làm |
 | 9 | `data_check` chặn release hỏng; đổi `r-a` → `r-b` qua blue/green | ✅ Compose và AWS | §7: chặn `r-b-drop`; đổi và lùi trên harness thật. AWS 29/11: `r-b` promote, `r-b-drop` bị `data_check` chặn, lùi `r-b` → `r-a` trong 11 s |
-| 10 | Tổng chi phí AWS tới ngày nộp, kèm ảnh | đang ghi | §8 |
+| 10 | Tổng chi phí AWS tới ngày nộp, kèm ảnh | ✅ | §8: hai lab dùng 8,40 / 100 USD (`nt548-dl` 6,90 có ảnh AWS-34; `nt548` 1,50) |
 

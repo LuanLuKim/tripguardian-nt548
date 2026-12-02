@@ -81,6 +81,11 @@ def ssm_command(s):
     return " ".join(next(c for c in s["aws"] if c[:2] == ["ssm", "send-command"]))
 
 
+def ssm_commands(s):
+    send = next(c for c in s["aws"] if c[:2] == ["ssm", "send-command"])
+    return json.loads(send[send.index("--parameters") + 1])["commands"]
+
+
 def test_fault_runs_suspend_ssm_sethealth_resume_in_order(env):
     p, s = run(env, "blue", "500@0.3")
     assert p.returncode == 0, p.stderr
@@ -100,6 +105,24 @@ def test_fault_script_uses_the_stub_with_the_fault(env):
     cmd = ssm_command(s)
     assert "NT548_FAULT='500@0.3'" in cmd and "unset DATABASE_URL HARNESS_CMD" in cmd
     assert "--force-recreate harness web edge" in cmd
+
+
+def test_remote_paths_reach_ssm_unchanged(env):
+    # 29/11: Git Bash rewrote the argv "UD=/var/..." given to python.exe into "UD=C:/Program Files/Git/var/...",
+    # and the script on the instance died on line 2; the commands must reach SSM as written
+    p, s = run(env, "blue", "500@0.3")
+    assert p.returncode == 0, p.stderr
+    commands = ssm_commands(s)
+    assert "UD=/var/lib/cloud/instance/user-data.txt" in commands
+    assert all("Program Files" not in c for c in commands)
+
+
+def test_remote_script_stops_without_user_data(env):
+    p, s = run(env, "blue", "500@0.3")
+    assert p.returncode == 0, p.stderr
+    commands = ssm_commands(s)
+    check = next(i for i, c in enumerate(commands) if c.startswith('[ -f "$UD" ] ||'))
+    assert check < next(i for i, c in enumerate(commands) if "$UD" in c and c.startswith("eval"))
 
 
 def test_off_restores_the_real_harness(env):

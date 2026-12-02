@@ -1,0 +1,19 @@
+# Minh chứng AWS Learner Lab
+
+Các ảnh và log đã lưu từ lượt chạy ngày 27–28/11/2026 trên lab `nt548-dl`. Các mốc giờ dùng giờ Việt Nam.
+
+| Bài test | Ảnh minh chứng | Kết quả đã ghi |
+|---|---|---|
+| AWS-02 / AWS-06 · Bootstrap | [VPC và hai subnet](images/AWS-02-vpc-resource-map.jpg) · [S3 Versioning](images/AWS-02-s3-versioning.jpg) | Apply thành công khi dùng bucket hiện có. Lượt plan tiếp theo báo `No changes`. [Log #80](https://github.com/LuanLuKim/tripguardian-nt548/issues/80#issuecomment-7233634708) |
+| AWS-10 · ALB | [Trang TripGuardian qua ALB](images/AWS-10-alb-browser.jpg) | Cả hai target healthy. Request HTTP 200 đầu tiên sau khoảng 212 giây. [Log #81](https://github.com/LuanLuKim/tripguardian-nt548/issues/81#issuecomment-7222790336) |
+| AWS-15 · Auto Scaling | [Hai EC2](images/AWS-15-asg-two-instances.jpg) · [ASG Activity](images/AWS-15-asg-activity.jpg) · [Biểu đồ CPU](images/AWS-15-asg-blue-cpu.png) | Blue tự tăng 1 → 2 máy rồi giảm về 1. CPU cao nhất 95%. [Log #25](https://github.com/LuanLuKim/tripguardian-nt548/issues/25#issuecomment-7222465986) |
+| AWS-20 · CloudWatch Dashboard | [Phần trên](images/AWS-20-cloudwatch-dashboard.jpg) · [Phần dưới](images/AWS-20-cloudwatch-dashboard-lower.jpg) | k6 ghi 14.564 request, 0 lỗi HTTP, p95 9,24 ms. [Log k6](logs/AWS-20-k6-baseline.log) |
+| AWS-21 · Alarm và email SNS | [CloudWatch báo ALARM](images/AWS-21-alarm.jpg) · [Ảnh trích thư từ Gmail API](images/AWS-21-email-evidence.jpg) | Dừng edge green lúc 11:36:48. CloudWatch báo sau 299,5 giây. Gmail nhận cảnh báo lúc 11:41:47 và nhận thư OK lúc 11:48:47 khi đã phục hồi. [Log #26](https://github.com/LuanLuKim/tripguardian-nt548/issues/26#issuecomment-7235867901) |
+| AWS-22 / AWS-23 · Lỗi 5xx và log container | [Alarm green 5xx](images/AWS-22-green-5xx-alarm.jpg) | Green 5xx vào ALARM sau 290,8 giây. Drain3 ghi mẫu HTTP 500 có 4.536 dòng. [Log #82](https://github.com/LuanLuKim/tripguardian-nt548/issues/82#issuecomment-7234306137) |
+| AWS-25 / AWS-26 · Anomaly và báo nhầm | [Sáu alarm anomaly](images/AWS-25-anomaly-alarms.jpg) · [Ảnh trích lịch sử từ CloudWatch API](images/AWS-26-alarm-history.png) | Tải đều hơn 61 phút, 3.618 phản hồi HTTP 200. Cả sáu alarm anomaly ở OK. Trong 30 phút tải bình thường, 0 báo động. [Log #82](https://github.com/LuanLuKim/tripguardian-nt548/issues/82#issuecomment-7234306137) |
+| AWS-30 / AWS-31 · Dọn demo | [Danh sách ALB trống theo bộ lọc](images/AWS-30-no-demo-alb.jpg) | Up → down → up mất 208 → 147 → 247 giây. Sau down, ALB, ASG và target group của demo đều trống, ops dừng và bucket vẫn bật versioning. [Log #27](https://github.com/LuanLuKim/tripguardian-nt548/issues/27#issuecomment-7222790315) |
+| AWS-34 · Learner Lab Used | [Cuối buổi trước](images/AWS-34-budget-end.jpg) · [Ngày 28/11](images/AWS-34-budget-2026-11-28.jpg) | Used ghi 3,90 USD và 6,90 USD trên hạn mức 50 USD. Đây là số tích lũy toàn lab. [Log #83](https://github.com/LuanLuKim/tripguardian-nt548/issues/83#issuecomment-7234371846) |
+| Canary rollback · PR #84 | [Trích log nghiệm thu trên GitHub](https://github.com/LuanLuKim/tripguardian-nt548/pull/84#issuecomment-7234624456) | 183/625 lỗi 5xx trên green, 0/7.658 trên blue. Tự rollback về 100% blue, sau đó 100/100 request HTTP 200. |
+| APP_BASE_URL · PR #85 | [Trích log nghiệm thu trên GitHub](https://github.com/LuanLuKim/tripguardian-nt548/pull/85#issuecomment-7234764871) | SSM xác nhận hai màu nhận đúng địa chỉ ALB. Guest, tạo và mở lại journey đều trả HTTP 200. Origin sai trả HTTP 403. |
+
+Các ca còn chờ gồm runner Idle và workflow trên runner cùng bài Instance Refresh. Xem tiến độ ở [#86](https://github.com/LuanLuKim/tripguardian-nt548/issues/86), [#83](https://github.com/LuanLuKim/tripguardian-nt548/issues/83) và [#81](https://github.com/LuanLuKim/tripguardian-nt548/issues/81).

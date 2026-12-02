@@ -75,13 +75,17 @@ if [ "$FAULT" = off ]; then
 else
   MODE="unset DATABASE_URL HARNESS_CMD; export NT548_FAULT='$FAULT'"
 fi
-PARAMS=$("$PYTHON" -c 'import json, sys; print(json.dumps({"commands": sys.argv[1:]}))' \
+# One command per line on stdin, not argv: Git Bash rewrites an argv like UD=/var/... given to a Windows python into
+# UD=C:/Program Files/Git/var/... (29/11). printf is a builtin, so the lines reach python as written.
+PARAMS=$(printf '%s\n' \
   'set -euo pipefail' \
   'UD=/var/lib/cloud/instance/user-data.txt' \
+  '[ -f "$UD" ] || { echo "no $UD on this instance" >&2; exit 1; }' \
   'eval "$(grep -E "^export " "$UD" | tr -d "\015")"' \
   "$MODE" \
   'F=(-f /opt/tripguardian-nt548/ops/nt548/compose/app.yml); [ -f /opt/nt548-awslogs.yml ] && F+=(-f /opt/nt548-awslogs.yml)' \
-  'docker compose "${F[@]}" up -d --no-deps --force-recreate harness web edge')
+  'docker compose "${F[@]}" up -d --no-deps --force-recreate harness web edge' |
+  "$PYTHON" -c 'import json, sys; print(json.dumps({"commands": sys.stdin.read().splitlines()}))')
 CID=$(aws_ ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "$PARAMS" \
   --query Command.CommandId)
 start=$SECONDS

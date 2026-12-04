@@ -8,8 +8,9 @@ name: nt548-incident
 #   Every 10 minutes while NT548_DEPLOY_ENABLED is "true" (the lab is up): each alarm in ALARM -> an `incident` issue,
 #   one report per ALARM episode (incident.py post skips one already on the issue). Off-lab nothing is queued; a run
 #   queued while the ops machine is stopped only reads alarms, so running late is harmless.
-# LLM (optional): repository variable INCIDENT_LLM_BASE_URL (+ INCIDENT_LLM_MODEL) and secret INCIDENT_LLM_API_KEY.
-# Without them the fixed template writes the summary.
+# LLM (optional): secrets INCIDENT_LLM_BASE_URL and INCIDENT_LLM_API_KEY, variable INCIDENT_LLM_MODEL (a variable
+# INCIDENT_LLM_BASE_URL still works; the secret keeps a private endpoint out of the public logs). Set since 04/12:
+# 9router, cx/gpt-6.1-sol. Without them the fixed template writes the summary.
 # Agent traces (optional, watch): secret LANGSMITH_API_KEY; the harness traces to project nt548-<color> (app.yml).
 
 on:
@@ -41,7 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  INCIDENT_LLM_BASE_URL: ${{ vars.INCIDENT_LLM_BASE_URL }}
+  INCIDENT_LLM_BASE_URL: ${{ secrets.INCIDENT_LLM_BASE_URL || vars.INCIDENT_LLM_BASE_URL }}
   INCIDENT_LLM_MODEL: ${{ vars.INCIDENT_LLM_MODEL }}
   INCIDENT_LLM_API_KEY: ${{ secrets.INCIDENT_LLM_API_KEY }}
   LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}

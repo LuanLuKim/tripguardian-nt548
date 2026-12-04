@@ -296,6 +296,39 @@ python ops/nt548/eval_gate.py --upstream v1=http://llm-fake-v1:8000 --upstream v
 - LLM giả có thêm `FAKE_BAD_JSON_RATE`: một bản trả lời được nhưng làm hỏng JSON, cắt giữa chừng như khi model chạm `max_tokens`.
 - Test `tests/nt548/test_eval_gate.py`: v2 lỗi 30 % → đỏ; v2 hỏng JSON 50 % → đỏ; v2 tốt → xanh.
 
+## Canary cho phiên bản model (#17, LLMOps, không bắt buộc)
+
+```sh
+python ops/nt548/model_canary.py --v1 http://llm-fake-v1:8000 --v2 http://llm-fake-v2:8000 --env weights.env
+```
+
+Cùng ý với `canary_watch` của app (#3), nhưng cho model sau gateway:
+
+1. Chạy eval gate (#16) lên v2, gọi thẳng. Đỏ thì dừng: v2 giữ trọng số 0, không nhận traffic.
+2. Tăng trọng số v2 theo bậc 10 → 50 → 100 %. Mỗi bậc khởi động lại `scripts/model_gateway.py` với `v1@(100-w)` và `v2@w`, giống Compose đổi `LLM_WEIGHT_V1` / `LLM_WEIGHT_V2`. Gửi 200 câu qua gateway rồi đọc `/metrics` để đếm theo từng upstream.
+3. Bậc bị đỏ khi có một trong các điều sau:
+   - hơn 2 % câu trả lời của v2 không phải 200 (kết nối bị từ chối cũng tính);
+   - p95 của v2 vượt 3 s;
+   - người gọi thấy hơn 2 % lỗi;
+   - v2 có trọng số mà không nhận câu nào.
+   Ngưỡng lấy từ `eval_gate.yaml`, để cả hai bước dùng chung một chỗ.
+4. Bậc đỏ thì lùi về `v1@100 v2@0`, rồi gửi thêm một loạt câu để kiểm: mọi câu phải về v1 và không có lỗi. Qua hết các bậc thì promote: v2 lên 100 %.
+
+`--env` ghi `LLM_WEIGHT_V1` / `LLM_WEIGHT_V2` để dùng lại cho `ops/nt548/compose/app.yml`. Mã thoát 0 khi promote, 1 khi bị chặn ở gate hoặc phải lùi.
+
+Workflow `nt548-model-canary` dựng hai LLM giả và gateway thật trên runner của GitHub. Mỗi kịch bản là một bài diễn tập có sẵn đáp án; job chỉ xanh khi canary ra đúng đáp án đó:
+
+| Kịch bản | v2 làm gì | Đáp án |
+|---|---|---|
+| `good` | trả lời bình thường | promote, v2 lên 100 % |
+| `errors` | 30 % câu trả HTTP 500 | gate chặn, v2 không nhận traffic |
+| `bad_json` | JSON hỏng | gate chặn |
+| `down` | qua gate, rồi bị `kill` | lùi ngay bậc 10 %. Người gọi không thấy lỗi, vì gateway cho v2 nghỉ và chuyển câu sang v1 |
+
+PR đụng tới các file này thì chạy đủ bốn kịch bản. Chạy tay thì chọn một kịch bản.
+
+Test `tests/nt548/test_model_canary.py` dựng gateway thật và hai bản giả trong tiến trình test. Có thêm ca v2 lọt gate rồi lỗi 50 %: canary lùi ngay ở bậc 10 %.
+
 ## Nghiên cứu ghi vào báo cáo (#18)
 
 Mỗi mục: khái niệm, lựa chọn của nhóm, và chỗ trong code. Số đo nằm ở `REPORT.md` §6 (từ #39).

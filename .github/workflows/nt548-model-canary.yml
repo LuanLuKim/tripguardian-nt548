@@ -1,0 +1,105 @@
+name: nt548-model-canary
+
+# #17 model canary (ops/nt548/model_canary.py, docs/nt548/04-aiops.md): two fake LLM versions behind the real
+# scripts/model_gateway.py. The eval gate (#16) checks v2 first; then v2 gets 10 -> 50 -> 100 % of the traffic, or goes
+# back to 0 when a step goes red. Each scenario is a drill with a known right outcome, and the job is green only when
+# the canary reached it:
+#   good      v2 healthy                         -> promote (v2 at 100 %)
+#   errors    v2 answers 30 % HTTP 500            -> blocked at the gate (v2 never gets traffic)
+#   bad_json  v2 answers broken JSON              -> blocked at the gate
+#   down      v2 passes the gate, then is killed  -> rollback at 10 %, callers see no error (the gateway cools v2 down)
+# A PR touching these files runs all four; a manual run picks one.
+on:
+  pull_request:
+    paths:
+      - ops/nt548/model_canary.py
+      - ops/nt548/eval_gate.py
+      - ops/nt548/eval_gate.yaml
+      - ops/nt548/llm_fake/**
+      - scripts/model_gateway.py
+      - .github/workflows/nt548-model-canary.yml
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: what the new version (v2) does
+        type: choice
+        options: [good, errors, bad_json, down]
+        default: good
+      steps:
+        description: v2 weights in %, rising
+        default: "10,50,100"
+      requests:
+        description: calls per step
+        default: "200"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nt548-model-canary-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.scenario) || '["good","errors","bad_json","down"]') }}
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+      STEPS: ${{ inputs.steps || '10,50,100' }}
+      REQUESTS: ${{ inputs.requests || '200' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "fastapi>=0.110" "uvicorn>=0.29" httpx pyyaml
+      - name: start v1 and v2
+        run: |
+          case "$SCENARIO" in
+            errors) v2_env="FAKE_ERROR_RATE=0.3 FAKE_SEED=1" ;;
+            bad_json) v2_env="FAKE_BAD_JSON_RATE=1 FAKE_SEED=1" ;;
+            *) v2_env="" ;;
+          esac
+          FAKE_VERSION=v1 nohup python ops/nt548/llm_fake/server.py --host 127.0.0.1 --port 8001 > v1.log 2>&1 &
+          env FAKE_VERSION=v2 $v2_env nohup python ops/nt548/llm_fake/server.py --host 127.0.0.1 --port 8002 > v2.log 2>&1 &
+          echo $! > v2.pid
+          for port in 8001 8002; do
+            for _ in $(seq 30); do curl -fs "http://127.0.0.1:$port/healthz" > /dev/null && break; sleep 1; done
+            curl -fs "http://127.0.0.1:$port/healthz" > /dev/null
+          done
+      - name: canary
+        run: |
+          after=()
+          [ "$SCENARIO" = down ] && after=(--after-gate "kill $(cat v2.pid)")
+          set +e
+          python ops/nt548/model_canary.py --v1 http://127.0.0.1:8001 --v2 http://127.0.0.1:8002 \
+            --steps "$STEPS" --requests "$REQUESTS" --md table.md --out run.json --env weights.env "${after[@]}"
+          code=$?
+          set -e
+          outcome=$(python -c "import json; print(json.load(open('run.json'))['outcome'])")
+          case "$SCENARIO" in good) expected=promote ;; down) expected=rollback ;; *) expected=blocked ;; esac
+          {
+            echo "### Model canary (#17), scenario \`$SCENARIO\`: $outcome (expected $expected, exit $code)"
+            echo
+            cat table.md
+            echo
+            echo '```'
+            cat weights.env
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$outcome" = "$expected" ] || { echo "::error::scenario $SCENARIO ended in $outcome, expected $expected"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-canary-${{ matrix.scenario }}
+          path: |
+            run.json
+            table.md
+            weights.env
+            v1.log
+            v2.log
+          if-no-files-found: ignore

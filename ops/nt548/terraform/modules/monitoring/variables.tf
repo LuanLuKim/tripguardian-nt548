@@ -92,3 +92,9 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "db_backup_max_age_hours" {
+  description = "Alarm when the newest database dump (nt548-db, daily) is older than this."
+  type        = number
+  default     = 26
+}

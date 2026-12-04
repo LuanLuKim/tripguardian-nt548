@@ -144,8 +144,8 @@ run "monitoring_and_aiops_alarms_share_the_topic_and_the_prefix" {
   command = apply
 
   assert {
-    condition     = length(output.alarm_names) == 15 && alltrue([for n in values(output.alarm_names) : startswith(n, "nt548-")])
-    error_message = "8 fixed + 1 ALB + 6 anomaly alarms, all found by incident.py watch --prefix nt548-"
+    condition     = length(output.alarm_names) == 17 && alltrue([for n in values(output.alarm_names) : startswith(n, "nt548-")])
+    error_message = "8 fixed + 1 ALB + 2 database + 6 anomaly alarms, all found by incident.py watch --prefix nt548-"
   }
 
   assert {

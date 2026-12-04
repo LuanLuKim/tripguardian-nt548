@@ -238,3 +238,15 @@ def test_trace_project_follows_the_color_of_the_alarm():
 def test_langsmith_failure_gives_no_traces(monkeypatch):
     monkeypatch.setitem(sys.modules, "langsmith", None)  # import fails
     assert incident.langsmith_runs("nt548-blue", incident.utc("2026-11-28T10:00:00Z")) == []
+
+
+def test_a_database_alarm_points_at_db_check_and_its_runbook():
+    alarm = {"name": "nt548-db-check", "metric": "DbCheckFailures", "stat": "Maximum", "dims": {"Stack": "nt548"},
+             "time": "2026-12-04T01:00:00Z", "reason": "Threshold Crossed: 1 datapoint [2.0] > 0"}
+    inc = incident.build(alarm, None)
+    hyp, cmds = incident.rules(inc)
+    assert "db_check" in hyp[0]["text"] and hyp[0]["confidence"] == "high"
+    assert cmds[0]["cmd"].startswith("gh run list --workflow nt548-db.yml") and any("--fix" in c["cmd"] for c in cmds)
+    assert all(set(h["evidence"]) <= inc.ids() for h in hyp + cmds)
+    age = incident.build({**alarm, "name": "nt548-db-backup-age", "metric": "DbBackupAgeHours"}, None)
+    assert any("action=backup" in c["cmd"] for c in incident.rules(age)[1])

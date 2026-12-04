@@ -125,8 +125,8 @@ run "dashboard_shows_both_colors" {
   command = apply
 
   assert {
-    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 7
-    error_message = "requests, 5xx, p95, healthy, CPU, instances, alarms"
+    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 8
+    error_message = "requests, 5xx, p95, healthy, CPU, instances, database, alarms"
   }
 
   assert {
@@ -138,5 +138,34 @@ run "dashboard_shows_both_colors" {
   assert {
     condition     = strcontains(aws_cloudwatch_dashboard.this.dashboard_body, "\"AutoScalingGroupName\",\"nt548-green\"")
     error_message = "the CPU widget reads the ASG of each color"
+  }
+}
+
+run "database_alarms_watch_the_db_check_metrics" {
+  command = plan
+
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.db_check.namespace == "NT548/DB"
+      && aws_cloudwatch_metric_alarm.db_check.metric_name == "DbCheckFailures"
+      && aws_cloudwatch_metric_alarm.db_check.threshold == 0
+    && aws_cloudwatch_metric_alarm.db_check.dimensions["Stack"] == "nt548")
+    error_message = "db-check alarms on any failure db_check reports for this stack"
+  }
+
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.db_backup_age.metric_name == "DbBackupAgeHours"
+    && aws_cloudwatch_metric_alarm.db_backup_age.threshold == 26)
+    error_message = "db-backup-age alarms when the newest dump is older than db_backup_max_age_hours"
+  }
+
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.db_check.treat_missing_data == "notBreaching"
+    && aws_cloudwatch_metric_alarm.db_backup_age.treat_missing_data == "notBreaching")
+    error_message = "no metric (lab down) is not an incident"
+  }
+
+  assert {
+    condition     = output.alarm_names["db-check"] == "nt548-db-check" && output.alarm_names["db-backup-age"] == "nt548-db-backup-age"
+    error_message = "the database alarms are named under the prefix incident.py watches"
   }
 }

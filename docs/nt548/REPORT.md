@@ -253,6 +253,8 @@ Thử với LLM thật ngày 24/11 (chạy trên máy, ba sự cố trên):
 
 Vì vậy (#60) giả thuyết của luật luôn đứng đầu, và LLM chỉ viết tóm tắt và thêm giả thuyết, mỗi dòng ghi nguồn `rule` / `LLM`. Kiểm bằng chứng là phần không thể bỏ: không có nó, câu trả lời hỏng hoặc bịa của LLM sẽ đi thẳng vào issue.
 
+**LLM nối vào workflow (04/12).** `nt548-incident` gọi LLM qua 9router: endpoint và key nằm trong GitHub Secrets (log chỉ hiện `***`), model trong biến `INCIDENT_LLM_MODEL`, nên đổi model không phải sửa code. Lúc đầu đặt `cx/gpt-6.1-sol`: hai lượt demo trên runner GitHub ([deploy_500](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47247966527), [llm_errors](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47248025338)) đều ghi `Written by: LLM cx/gpt-6.1-sol … + fixed rules`. Sau đó chủ dự án đổi sang `cx/gpt-6.2-sol`; hai lượt cùng ca ([deploy_500](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47249340390), [llm_errors](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47249470092)) đều ghi `Written by: LLM cx/gpt-6.2-sol … + fixed rules`: câu trả lời qua kiểm bằng chứng. Lượt `watch` trên lab dùng cùng cấu hình, nên alarm thật (kể cả alarm database) cũng có tóm tắt do LLM viết. Gọi LLM lỗi thì issue vẫn được viết bằng mẫu cố định.
+
 **6.4 Bơm lỗi và đo (#37, #39, DontMadWhenBad).**
 - `log_patterns.py` (#37) gom log container thành mẫu bằng Drain3. Một mẫu mức ERROR là bất thường khi nó mới xuất hiện, hoặc tăng ít nhất 3 lần so với cửa sổ trước. Mức log đứng đầu chuỗi đem gom: nếu không, Drain gộp dòng `200` với dòng `502` vì hai dòng chỉ khác một từ, và lỗi bị giấu trong mẫu của lượt thành công.
 - `fault_eval.py` (#39) dựng stack blue (hai bản app) sau Nginx, chạy tải nền suốt buổi, rồi bơm lần lượt năm lỗi. Mỗi kịch bản có 90 s bình thường, sau đó là lỗi, rồi phục hồi. Chuỗi metric lấy từ access log của Nginx, mỗi ô 5 s. Alarm chỉ tính khi lỗi kéo dài 2 ô. MTTD tính từ lúc bơm lỗi tới khi alarm kêu.
@@ -284,7 +286,7 @@ Báo nhầm trong 5 phút không có lỗi: 0 với mọi cách, trên cả ba m
 
 **#38 trên lab, sáng 29/11.**
 - Canary lỗi ở §4.3 làm alarm `nt548-blue-5xx` kêu lúc 05:11:47.
-- Workflow `nt548-incident` (`source=watch`, `post=true`) mở **#96** lúc 05:16:13. Issue có bằng chứng: deploy `c457445` ngay trước alarm, mẫu log 500 của `harness-stub` tăng (387 dòng so với 3), và lệnh rollback gợi ý. Lab không có LLM nên dùng mẫu cố định.
+- Workflow `nt548-incident` (`source=watch`, `post=true`) mở **#96** lúc 05:16:13. Issue có bằng chứng: deploy `c457445` ngay trước alarm, mẫu log 500 của `harness-stub` tăng (387 dòng so với 3), và lệnh rollback gợi ý. Lúc đó workflow chưa có LLM nên dùng mẫu cố định; từ 04/12 thì có.
 - Lượt chạy sau đó không mở issue mới và không thêm comment: mỗi đợt alarm chỉ báo một lần.
 - Hạn chế: lịch `schedule` của GitHub không chạy lượt nào trong khoảng 3 giờ dù công tắc đã bật, nên lượt mở #96 được chạy tay (`workflow_dispatch`). GitHub không đảm bảo lịch `schedule`; muốn chắc thì chạy watcher trên máy ops.
 - Hai lượt đầu hỏng vì runner thiếu `drain3` và `gh`; job tự cài từ #97.
@@ -375,7 +377,7 @@ Hai thói quen giữ chi phí thấp:
 
 **Hạn chế.**
 - Learner Lab không cho tạo IAM role / OIDC, nên deploy chạy trên runner tự host. Runner nằm trên máy ops: máy tắt thì không deploy được. Dự phòng là workflow chạy trên runner GitHub với credential tạm của lab, do admin đặt trong Environment.
-- LLM là bản giả tương thích OpenAI (lab không có GPU, và không đưa key model thật lên AWS). Số đo AIOps vì vậy không phản ánh độ trễ của model thật.
+- LLM của app là bản giả tương thích OpenAI (lab không có GPU). Số đo AIOps vì vậy không phản ánh độ trễ của model thật. Chỉ phần tóm tắt sự cố gọi LLM thật (9router, từ 04/12), qua secret của GitHub.
 - Dữ liệu là dữ liệu mẫu tổng hợp (40 nơi), không phải 274 GB thật.
 - Hạ tầng bị xóa mỗi buổi, nên alarm Anomaly Detection không có lịch sử dài để học dải. Đây có thể là lý do alarm anomaly 5xx không kêu ở AWS-22.
 - Scale-out phản ứng chậm (khoảng 4 phút cho một máy mới), nên không đỡ được cú tăng tải đột ngột (§3).

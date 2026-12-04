@@ -63,6 +63,7 @@ jobs:
       - run: pip install numpy scikit-learn
       - run: |
           python ops/nt548/aiops/incident.py demo "$CASE" --repo "$GITHUB_REPOSITORY" $POST --out incident.md
+          grep -m1 -o "Written by:.*" incident.md || true   # in the log too: who wrote it (LLM or template)
           cat incident.md >> "$GITHUB_STEP_SUMMARY"
 
   watch:
@@ -86,4 +87,5 @@ jobs:
       - run: |
           python3 ops/nt548/aiops/incident.py watch --prefix "$NAME_PREFIX-" --log-group "/$NAME_PREFIX/app-{color}" \
             --repo "$GITHUB_REPOSITORY" $POST --out incident.md
+          grep -o "Written by:.*" incident.md 2>/dev/null || true
           [ -s incident.md ] && cat incident.md >> "$GITHUB_STEP_SUMMARY" || echo "no alarm in ALARM" >> "$GITHUB_STEP_SUMMARY"

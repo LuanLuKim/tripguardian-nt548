@@ -41,7 +41,7 @@ Hai cặp làm song song, chỉ gặp nhau ở **hợp đồng giữa khối** (
 | Cả bốn | T7. Báo cáo, slide (mỗi người viết phần của mình) | #7 | [07-sync-report.md](07-sync-report.md) |
 | — | T6. Kubernetes `kind` (không bắt buộc) | #6 | [06-k8s-demo.md](06-k8s-demo.md) |
 
-Mốc chung: chốt hợp đồng giữa khối trước 23/11, ghép trên lab demo (của LuanLuKim) ngày 28/11, chạy thử demo 02–03/12, nộp **thứ Sáu 04/12**. Lịch từng cặp: thiết kế §7.
+Mốc chung: chốt hợp đồng giữa khối trước 23/11, ghép trên lab demo (của LuanLuKim) ngày 28/11, chạy thử demo 02–03/12, nộp **thứ Sáu 11/12** (dời từ 04/12). Lịch từng cặp: thiết kế §7.
 
 Mỗi việc một issue (nhãn `nt548` + `aws` / `cicd` / `aiops` / `dataops`). Ghi tiến độ vào issue, không ghi vào file này.
 

@@ -1,6 +1,6 @@
 # Tổng kết đồ án NT548 nhóm 8: đã làm, đang làm, vận hành ra sao
 
-> Ghi ngày 28/11/2026, cập nhật 02/12/2026; hạn nộp 04/12/2026. Số đo và bằng chứng chi tiết nằm ở `REPORT.md`. File này trả lời bốn câu: dùng công nghệ gì, làm thế nào, DataOps và AIOps đang chạy ra sao, và còn lại việc gì. Tiến độ từng việc theo dõi trong GitHub issue.
+> Ghi ngày 28/11/2026, cập nhật 02/12/2026; hạn nộp 11/12/2026 (dời từ 04/12). Số đo và bằng chứng chi tiết nằm ở `REPORT.md`. File này trả lời bốn câu: dùng công nghệ gì, làm thế nào, DataOps và AIOps đang chạy ra sao, và còn lại việc gì. Tiến độ từng việc theo dõi trong GitHub issue.
 
 ## 1. Đồ án làm gì
 
@@ -161,7 +161,7 @@ Cài đặt repo cho #91 ("Allow GitHub Actions to create and approve pull reque
 | #103 | DontMadWhenBad | `REPORT.md`: thời gian merge → promote của #100, chi phí, tiêu chí 10 |
 | #104 | dinhlong06 | `fault_aws.sh` chạy được từ Git Bash |
 
-## 8. Việc còn lại tới 04/12
+## 8. Việc còn lại tới 11/12
 
 | Việc | Ai | Cần lab | Ghi chú |
 |---|---|---|---|

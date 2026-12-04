@@ -128,7 +128,7 @@ Chuỗi **quan sát → phát hiện → chẩn đoán → hành động**:
 | Phát hiện trên metric (#36) | `detect.py`: ngưỡng tĩnh, EWMA, Isolation Forest, `combined`. Module Terraform `aiops`: 6 alarm CloudWatch Anomaly Detection | xong. Isolation Forest là cách duy nhất bắt được rò rỉ chậm (15/20); EWMA không báo nhầm |
 | Phát hiện trên log (#37) | `log_patterns.py` (Drain3): mẫu ERROR mới, hoặc tăng ≥ 3 lần | xong. Bắt sớm nhất: 5 s ở ca deploy lỗi |
 | Bơm lỗi và đo (#39) | `fault_eval.py`: 5 kịch bản, MTTD / MTTR / báo nhầm | xong. Canary tự rollback bản lỗi sau 21,6 s; 0 báo nhầm |
-| Chẩn đoán (#38) | `incident.py`: gom bằng chứng E1…En (alarm, metric, detector, mẫu log, deploy gần nhất), luật cố định + LLM tùy chọn, mở issue `incident` | xong; trên lab chỉ đúng màu green từ alarm thật |
+| Chẩn đoán (#38) | `incident.py`: gom bằng chứng E1…En (alarm, metric, detector, mẫu log, deploy gần nhất), luật cố định + LLM (`cx/gpt-6.1-sol` qua 9router, secret GitHub, từ 04/12), mở issue `incident` | xong; trên lab chỉ đúng màu green từ alarm thật; demo trên GitHub: LLM viết, qua kiểm bằng chứng |
 | Chạy định kỳ (#38, **PR #90**) | `nt548-incident.yml` chạy 10 phút một lần trên runner của lab, chỉ khi lab bật | chạy trên lab 29/11: alarm `nt548-blue-5xx` lúc 05:11 tự mở #96, chỉ đúng deploy lỗi và mẫu log HTTP 500. Mỗi lần alarm kêu (một *episode*) chỉ báo một lần |
 | Hành động | chỉ `canary_watch` được tự rollback; lệnh khác chỉ gợi ý, người quyết định | xong |
 | LLMOps (#16, #17) | eval gate; canary model `model_canary.py` + workflow `nt548-model-canary` (#107) | xong 04/12: bốn bài diễn tập xanh trên GitHub (`REPORT.md` §6.5); không bắt buộc |

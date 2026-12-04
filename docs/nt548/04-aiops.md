@@ -216,7 +216,7 @@ Các bước:
    - trace của agent, nếu có (xem §Trace của agent).
 2. **Viết tóm tắt:**
    - Luật cố định luôn chạy và sinh giả thuyết + lệnh gợi ý. Ví dụ: có deploy ngay trước alarm thì giả thuyết đầu là deploy đó, lệnh gợi ý là rollback.
-   - Có LLM (biến `INCIDENT_LLM_BASE_URL`, `INCIDENT_LLM_MODEL`, secret `INCIDENT_LLM_API_KEY`; endpoint kiểu OpenAI, ví dụ Workers AI) thì LLM viết lại tóm tắt và thêm giả thuyết **chỉ từ danh sách bằng chứng**.
+   - Có LLM (secret `INCIDENT_LLM_BASE_URL`, `INCIDENT_LLM_API_KEY`, biến `INCIDENT_LLM_MODEL`; endpoint kiểu OpenAI) thì LLM viết lại tóm tắt và thêm giả thuyết **chỉ từ danh sách bằng chứng**. Từ 04/12 repo đặt 9router, `cx/gpt-6.1-sol`. URL để trong secret để endpoint riêng không hiện trong log public; biến `INCIDENT_LLM_BASE_URL` vẫn dùng được. Log của job in dòng `Written by:` để biết LLM hay mẫu cố định đã viết.
    - Giả thuyết của luật luôn được giữ và đứng đầu. Giả thuyết của LLM nối sau. Mỗi dòng ghi nguồn (`rule` / `LLM`).
 3. **Mở issue:** mỗi alarm một issue đang mở. Alarm lặp lại thì comment vào issue đó, nhận ra nhờ dấu `<!-- nt548-incident: <alarm> -->` trong thân issue.
    - Mỗi lần alarm vào ALARM (một *episode*) chỉ được báo một lần. Dấu thứ hai `<!-- nt548-incident-at: <alarm> <giờ vào ALARM> -->` nằm trong thân issue hoặc comment. Lượt `watch` sau gặp lại đúng episode đó thì bỏ qua (`already reported on #N`). Alarm về OK rồi bật lại thì là episode mới, được comment thêm.
@@ -237,13 +237,13 @@ Thử với LLM thật ngày 24/11, ba sự cố demo, chạy trên máy:
 
 | LLM | Đường gọi | Kết quả |
 |---|---|---|
-| `cx/gpt-6.1-sol` | 9router của chủ dự án (chỉ gọi được từ máy trong tailnet, runner GitHub không tới được) | 3 / 3 câu trả lời qua kiểm; tóm tắt đủ số liệu hơn mẫu cố định. Rất thận trọng: mỗi ca chỉ 1 giả thuyết, độ tin `medium`, kể cả ca deploy hỏng mà luật chấm `high` |
+| `cx/gpt-6.1-sol` | 9router của chủ dự án (24/11 chỉ gọi được trong tailnet; từ 04/12 có địa chỉ công khai, runner GitHub gọi được) | 3 / 3 câu trả lời qua kiểm; tóm tắt đủ số liệu hơn mẫu cố định. Rất thận trọng: mỗi ca chỉ 1 giả thuyết, độ tin `medium`, kể cả ca deploy hỏng mà luật chấm `high` |
 | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Cloudflare Workers AI (endpoint công khai, workflow gọi được nếu có secret) | Trước khi sửa: 1 / 2 qua. JSON bị cắt, vì mặc định Workers AI chỉ trả 256 token. Sau khi thêm JSON mode + `max_tokens`: 10 / 10 qua. Kết luận quyết đoán hơn sol, nhưng có câu suy diễn yếu (ba detector cùng báo → "có thể do chính metric") |
 
 Vì sol hay rào đón, còn Llama đôi khi kết luận quá tay, nên giả thuyết của luật luôn được giữ ở đầu danh sách. LLM chỉ làm tóm tắt dễ đọc hơn và thêm góc nhìn, không thay kết luận của luật.
 
 Còn lại:
-- Chạy `watch` trên alarm thật của lab: cần ALB (#24) và module `aiops` (#36).
+- Chạy `watch` có LLM trên alarm thật của lab. Demo trên GitHub đã chạy với LLM ngày 04/12 ([run](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47247966527), [run](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47248025338)).
 - Đầu vào mẫu log thật từ #37. Định dạng: `[{pattern, count, baseline, level}]`; `baseline` là số dòng của cùng mẫu ở cửa sổ trước đó.
 - Kiểm "nêu đúng nguyên nhân" bằng sự cố bơm thật (#39).
 

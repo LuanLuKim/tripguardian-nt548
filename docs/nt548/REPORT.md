@@ -192,7 +192,7 @@ MTTD khoảng 5 phút trên AWS, so với 5–20 s trên Compose (§6.4). Lý do
 
 _LuanLuKim, DontMadWhenBad._ Hướng dẫn chi tiết: `04-aiops.md`.
 - **AI ops của đồ án là AIOps** (chủ dự án chốt 21/11): dùng AI / ML để vận hành hệ thống, theo chuỗi quan sát → phát hiện → chẩn đoán → hành động.
-- LLMOps (eval gate #16, canary model #17) không bắt buộc.
+- LLMOps (eval gate #16, canary model #17) không bắt buộc; cả hai đã làm, xem §6.5.
 
 **6.1 Quan sát (#14, #15, đã merge).**
 - `model_gateway` chia luồng theo trọng số `URL@weight`.
@@ -289,6 +289,17 @@ Báo nhầm trong 5 phút không có lỗi: 0 với mọi cách, trên cả ba m
 - Hạn chế: lịch `schedule` của GitHub không chạy lượt nào trong khoảng 3 giờ dù công tắc đã bật, nên lượt mở #96 được chạy tay (`workflow_dispatch`). GitHub không đảm bảo lịch `schedule`; muốn chắc thì chạy watcher trên máy ops.
 - Hai lượt đầu hỏng vì runner thiếu `drain3` và `gh`; job tự cài từ #97.
 
+**6.5 Canary cho phiên bản model (#16, #17, LLMOps).** `model_canary.py` chạy eval gate (#16) lên bản mới (v2), rồi tăng trọng số của v2 ở gateway theo bậc 10 → 50 → 100 %. Mỗi bậc gửi 200 câu và đọc `/metrics` theo từng upstream. Bậc nào đỏ thì lùi về v1 và kiểm mọi câu về v1. Workflow `nt548-model-canary` chạy bốn bài diễn tập trên GitHub ([run 04/12](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47242327243)), cả bốn ra đúng đáp án:
+
+| v2 làm gì | Kết quả |
+|---|---|
+| bình thường | qua gate; 10 % (19 / 200 câu tới v2) → 50 % (105) → 100 % (200), 0 lỗi → promote |
+| 30 % câu trả HTTP 500 | gate chặn: lỗi 37 % > 2 %; v2 không nhận traffic |
+| JSON hỏng | gate chặn: hợp lệ 70 % < 95 % |
+| qua gate rồi bị `kill` | bậc 10 %: v2 1 lỗi kết nối; người gọi 0 / 200 lỗi vì gateway chuyển sang v1 → lùi; kiểm 100 / 100 câu về v1 |
+
+Mỗi bậc khởi động lại gateway với trọng số mới, giống Compose đổi `LLM_WEIGHT_V1` / `LLM_WEIGHT_V2`. Gateway chưa có API đổi trọng số khi đang chạy.
+
 **LLMOps khác AIOps ở đâu** (ghi tiếp ở #18): AIOps dùng ML để vận hành *hệ thống*. LLMOps vận hành chính *model*: đánh giá phiên bản, canary model, theo dõi chất lượng câu trả lời.
 
 ## 7. DataOps (T5, #5)
@@ -377,7 +388,7 @@ Hai thói quen giữ chi phí thấp:
 | 5 | Rollback tay < 1 phút; không rớt request khi đổi màu | ✅ | AWS: job rollback 31 s, traffic về hết sau 43,8 s; phía ALB 0 lỗi suốt hai lần promote. Compose: 5.726 request, 0 lỗi |
 | 6 | k6 tăng tải → ASG thêm máy; số trước / sau | ✅ | §3: 1 → 2 máy, p95 9,24 → 6,64 ms ở 10 VU; tự về 1 máy |
 | 7 | Dashboard và một alarm bắn thật | ✅ | §5: `green-unhealthy` kêu sau 299,5 s, có mail; `green-5xx` sau 290,8 s |
-| 8 | Canary 10 % cho `llm-fake v2`, eval gate chặn bản xấu | một phần | eval gate chặn bản lỗi 30 % và bản hỏng JSON (#16). Workflow canary model (#17) không bắt buộc, chưa làm |
+| 8 | Canary 10 % cho `llm-fake v2`, eval gate chặn bản xấu | ✅ | §6.5: eval gate chặn bản lỗi 30 % và bản hỏng JSON (#16); v2 tốt đi 10 → 50 → 100 %, v2 sập giữa chừng bị lùi ở 10 % mà người gọi 0 lỗi (#17, [run](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47242327243)) |
 | 9 | `data_check` chặn release hỏng; đổi `r-a` → `r-b` qua blue/green | ✅ Compose và AWS | §7: chặn `r-b-drop`; đổi và lùi trên harness thật. AWS 29/11: `r-b` promote, `r-b-drop` bị `data_check` chặn, lùi `r-b` → `r-a` trong 11 s |
 | 10 | Tổng chi phí AWS tới ngày nộp, kèm ảnh | ✅ | §8: hai lab dùng 8,40 / 100 USD (`nt548-dl` 6,90 có ảnh AWS-34; `nt548` 1,50) |
 

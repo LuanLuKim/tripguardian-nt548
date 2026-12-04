@@ -69,11 +69,11 @@ flowchart LR
 | Deploy lên AWS (#29) | LuanLuKim | merge → promote sau 11,5 phút, không ai bấm; rollback tay trong 31 s; canary tự lùi khi thiếu mẫu; lượt tự động không dựng lại môi trường đã tắt (#89). 29/11: bản lỗi thật bị canary lùi (blue 14,5 % 5xx, green 0 lỗi); merge #100 → promote sau 11 phút 39 giây; màu rảnh hỏng thì trả về bản cũ (#101) | #101 chưa chạy lại trên lab |
 | Hạ tầng AWS (T8, #21–#27) | dinhlong06 | bootstrap 54 s; `up` 208–337 s; `down` 147 s; scale-out 1 → 2 máy; tự lành; 35 test case AWS-xx; AWS-14 đo lại 28/11 (ASG mới trong 276 s, màu live 0 lỗi); ảnh bằng chứng (#99) | AWS-03, AWS-07 (runner trên lab `nt548-dl`, #86); AWS-33 (lượt 23:00 gặp lab đang chạy); AWS-35 (người khác làm theo checklist) |
 | Monitoring (#26) | dinhlong06 | dashboard 7 ô; alarm `unhealthy` kêu sau 299,5 s, `5xx` sau 290,8 s, có mail; ảnh dashboard, alarm, mail (#99) | – |
-| AIOps (T4, #4) | LuanLuKim, DontMadWhenBad | xem §6; chạy định kỳ trên lab 29/11 tự mở #96 (#90, #97) | #17 không bắt buộc |
+| AIOps (T4, #4) | LuanLuKim, DontMadWhenBad | xem §6; chạy định kỳ trên lab 29/11 tự mở #96 (#90, #97); canary model #17 (#107) | – |
 | DataOps (T5, #5) | hohoangluan | xem §5; trên lab 29/11: đổi `r-b`, chặn `r-b-drop`, lùi về `r-a` trong 11 s | – |
 | K8s demo (#6) | DontMadWhenBad | `kind` trong CI: blue/green bằng `selector`, scale 3 pod | – |
 | Sync upstream (#7) | dinhlong06 | `nt548-upstream-sync.yml` (#91) chạy xanh mỗi ngày; xung đột lượt đầu gỡ tay (#94, #95) | – |
-| Báo cáo, slide (#7) | cả nhóm | `REPORT.md` §10: 9/10 tiêu chí đạt, tiêu chí 8 một phần; chi phí hai lab 8,40 USD (#102, #103) | slide (DontMadWhenBad), diễn tập demo có quay màn hình |
+| Báo cáo, slide (#7) | cả nhóm | `REPORT.md` §10: 10/10 tiêu chí đạt (tiêu chí 8 đủ từ #107, 04/12); chi phí hai lab 8,40 USD (#102, #103) | slide (DontMadWhenBad), diễn tập demo có quay màn hình |
 
 ## 5. DataOps đang vận hành ra sao (T5, hohoangluan)
 
@@ -125,7 +125,7 @@ Chuỗi **quan sát → phát hiện → chẩn đoán → hành động**:
 | Chẩn đoán (#38) | `incident.py`: gom bằng chứng E1…En (alarm, metric, detector, mẫu log, deploy gần nhất), luật cố định + LLM tùy chọn, mở issue `incident` | xong; trên lab chỉ đúng màu green từ alarm thật |
 | Chạy định kỳ (#38, **PR #90**) | `nt548-incident.yml` chạy 10 phút một lần trên runner của lab, chỉ khi lab bật | chạy trên lab 29/11: alarm `nt548-blue-5xx` lúc 05:11 tự mở #96, chỉ đúng deploy lỗi và mẫu log HTTP 500. Mỗi lần alarm kêu (một *episode*) chỉ báo một lần |
 | Hành động | chỉ `canary_watch` được tự rollback; lệnh khác chỉ gợi ý, người quyết định | xong |
-| LLMOps (#16, #17) | eval gate (xong); canary model (#17) | **không bắt buộc**, chưa làm #17 (tiêu chí 8 "một phần") |
+| LLMOps (#16, #17) | eval gate; canary model `model_canary.py` + workflow `nt548-model-canary` (#107) | xong 04/12: bốn bài diễn tập xanh trên GitHub (`REPORT.md` §6.5); không bắt buộc |
 
 Rủi ro LLM bịa nguyên nhân được chặn như sau:
 - LLM chỉ nhận danh sách bằng chứng.

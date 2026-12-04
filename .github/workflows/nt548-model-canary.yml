@@ -36,7 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: nt548-model-canary-${{ github.ref }}
+  # one group per scenario: four manual runs in a row must not cancel each other
+  group: nt548-model-canary-${{ github.ref }}-${{ inputs.scenario || 'all' }}
   cancel-in-progress: true
 
 jobs:

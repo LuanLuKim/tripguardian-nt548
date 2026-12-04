@@ -1,6 +1,6 @@
 # Tổng kết đồ án NT548 nhóm 8: đã làm, đang làm, vận hành ra sao
 
-> Ghi ngày 28/11/2026, cập nhật 02/12/2026; hạn nộp 11/12/2026 (dời từ 04/12). Số đo và bằng chứng chi tiết nằm ở `REPORT.md`. File này trả lời bốn câu: dùng công nghệ gì, làm thế nào, DataOps và AIOps đang chạy ra sao, và còn lại việc gì. Tiến độ từng việc theo dõi trong GitHub issue.
+> Ghi ngày 28/11/2026, cập nhật 04/12/2026; hạn nộp 11/12/2026 (dời từ 04/12). Số đo và bằng chứng chi tiết nằm ở `REPORT.md`. File này trả lời bốn câu: dùng công nghệ gì, làm thế nào, DataOps và AIOps đang chạy ra sao, và còn lại việc gì. Tiến độ từng việc theo dõi trong GitHub issue.
 
 ## 1. Đồ án làm gì
 
@@ -70,7 +70,7 @@ flowchart LR
 | Hạ tầng AWS (T8, #21–#27) | dinhlong06 | bootstrap 54 s; `up` 208–337 s; `down` 147 s; scale-out 1 → 2 máy; tự lành; 35 test case AWS-xx; AWS-14 đo lại 28/11 (ASG mới trong 276 s, màu live 0 lỗi); ảnh bằng chứng (#99) | AWS-03, AWS-07 (runner trên lab `nt548-dl`, #86); AWS-33 (lượt 23:00 gặp lab đang chạy); AWS-35 (người khác làm theo checklist) |
 | Monitoring (#26) | dinhlong06 | dashboard 7 ô; alarm `unhealthy` kêu sau 299,5 s, `5xx` sau 290,8 s, có mail; ảnh dashboard, alarm, mail (#99) | – |
 | AIOps (T4, #4) | LuanLuKim, DontMadWhenBad | xem §6; chạy định kỳ trên lab 29/11 tự mở #96 (#90, #97); canary model #17 (#107) | – |
-| DataOps (T5, #5) | hohoangluan | xem §5; trên lab 29/11: đổi `r-b`, chặn `r-b-drop`, lùi về `r-a` trong 11 s | – |
+| DataOps (T5, #5) | hohoangluan, dinhlong06 | xem §5; trên lab 29/11: đổi `r-b`, chặn `r-b-drop`, lùi về `r-a` trong 11 s. Giám sát database (#109, 04/12): diễn tập sáu lỗi xanh trên GitHub | job `nt548-db` trên lab chưa chạy |
 | K8s demo (#6) | DontMadWhenBad | `kind` trong CI: blue/green bằng `selector`, scale 3 pod | – |
 | Sync upstream (#7) | dinhlong06 | `nt548-upstream-sync.yml` (#91) chạy xanh mỗi ngày; xung đột lượt đầu gỡ tay (#94, #95) | – |
 | Báo cáo, slide (#7) | cả nhóm | `REPORT.md` §10: 10/10 tiêu chí đạt (tiêu chí 8 đủ từ #107, 04/12); chi phí hai lab 8,40 USD (#102, #103) | slide (DontMadWhenBad), diễn tập demo có quay màn hình |
@@ -105,6 +105,12 @@ Journey của người dùng ghim release tại lúc tạo. Dữ liệu thật n
 3. `rollback` về `r-a`: 11 s, cả job 49 s.
 
 Lượt 2 để lại `data_release_blue = r-b-drop` trong state. #101 sửa: màu rảnh không lên được thì `apply` trả nó về release cũ.
+
+**Giám sát database (#109, 04/12).** Postgres của app có kiểm riêng (`05-dataops.md`, mục Giám sát database):
+- `db_check.py` kiểm thiếu (migration, bảng, extension), hỏng (dòng mồ côi, index, journey), sức khỏe (kết nối, transaction treo, bảng phình, dung lượng). Chỉ migration còn thiếu được tự sửa (`--fix`); việc khác người quyết.
+- `db_backup.py`: `pg_dump` lên S3 kèm sha256, giữ 7 bản, diễn tập khôi phục vào DB tạm; khôi phục thật phải gõ lại tên DB.
+- Workflow `nt548-db`: trên lab chạy mỗi giờ, đẩy metric `NT548/DB`; alarm `nt548-db-check`, `nt548-db-backup-age` gửi mail và được `incident.py` mở issue.
+- Diễn tập trên GitHub ([run 04/12](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47244670871)): sáu lỗi cố ý (thiếu migration, dòng mồ côi, mất bảng, journey hỏng, ghim release cũ, phiên treo) đều bị bắt và xử lý xong; bản sao lưu khôi phục trong 0,36 s, số dòng khớp.
 
 **Kiểm repo gốc TripGuardian (28/11).** `hohoangluan/tripguardian` có 3 commit mới ngày 27/11:
 - xóa thư mục công cụ agent / editor (`.claude/`, `.agents/`, `.cursor/`);

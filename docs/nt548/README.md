@@ -4,7 +4,7 @@
 
 Thiết kế đã chốt: `docs/plans/2026-11-20-nt548-devops-design.md`. Đọc file đó trước nếu cần biết vì sao chọn cách này.
 
-Đã làm gì, công nghệ nào, DataOps và AIOps đang chạy ra sao, còn lại gì: [PROJECT-STATUS.md](PROJECT-STATUS.md). Số đo và bằng chứng: [REPORT.md](REPORT.md).
+Đã làm gì, công nghệ nào, DataOps và AIOps đang chạy ra sao, còn lại gì: [PROJECT-STATUS.md](PROJECT-STATUS.md). Số đo và bằng chứng: [REPORT.md](REPORT.md). Sơ đồ kết nối (Mermaid, có màu): [DIAGRAMS.md](DIAGRAMS.md).
 
 ## Hệ thống đích
 

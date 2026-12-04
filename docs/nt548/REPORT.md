@@ -350,7 +350,7 @@ Lùi dữ liệu không dựng máy mới: màu cũ vẫn chạy release cũ, n�
 - Chỉ một việc được tự sửa: chạy migration còn thiếu. Việc khác chỉ báo kèm cách xử lý, người quyết.
 - `db_backup.py` sao lưu lên S3, kiểm sha256, diễn tập khôi phục vào DB tạm. Khôi phục thật bắt gõ lại tên DB.
 - Trên lab, workflow `nt548-db` chạy mỗi giờ và đẩy metric lên CloudWatch. Hai alarm mới: `db-check` và `db-backup-age`. `incident.py` mở issue cho chúng như các alarm khác.
-- Bài diễn tập cố tình làm hỏng DB sáu kiểu: cả sáu bị bắt, xử lý xong DB về ok. Bản sao lưu khôi phục vào DB rỗng trong 1,39 s, số dòng khớp DB thật. Chưa chạy trên lab.
+- Bài diễn tập cố tình làm hỏng DB sáu kiểu: cả sáu bị bắt, xử lý xong DB về ok ([run 04/12 trên GitHub](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/47244670871)). Bản sao lưu khôi phục vào DB rỗng trong 0,36 s trên GitHub (1,39 s trên máy local), số dòng khớp DB thật. Job `lab` chưa chạy trên lab.
 
 **Vì sao không dùng DVC, lakeFS, Great Expectations.** Định dạng release đã có sẵn phiên bản theo nội dung, hash và pointer nguyên tử. DVC và lakeFS sẽ làm lại phần đó, và lakeFS cần thêm server và S3. Great Expectations kéo nhiều phụ thuộc cho bảy kiểm chỉ khoảng 200 dòng. Nếu đưa dữ liệu thật lên AWS, DVC với remote S3 là bước tiếp hợp lý để chép release giữa các máy.
 

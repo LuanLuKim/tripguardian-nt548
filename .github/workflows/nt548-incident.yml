@@ -10,7 +10,7 @@ name: nt548-incident
 #   queued while the ops machine is stopped only reads alarms, so running late is harmless.
 # LLM (optional): secrets INCIDENT_LLM_BASE_URL and INCIDENT_LLM_API_KEY, variable INCIDENT_LLM_MODEL (a variable
 # INCIDENT_LLM_BASE_URL still works; the secret keeps a private endpoint out of the public logs). Set since 04/12:
-# 9router, cx/gpt-6.1-sol. Without them the fixed template writes the summary.
+# 9router, cx/gpt-6.2-sol (cx/gpt-6.1-sol before). Without them the fixed template writes the summary.
 # Agent traces (optional, watch): secret LANGSMITH_API_KEY; the harness traces to project nt548-<color> (app.yml).
 
 on:

@@ -49,6 +49,21 @@ TRACE_WINDOW_MIN = 30  # agent traces this long before the alarm are the baselin
 ROLLBACK_CMD = "gh workflow run nt548-deploy-aws.yml -f action=rollback"
 GATEWAY_CMD = ("docker compose -f ops/nt548/compose/app.yml exec model-gateway python -c \"import urllib.request as u; "
                "print(u.urlopen('http://localhost:30000/metrics').read().decode())\" | grep gateway_upstream")
+# Alarms on the database metrics of workflow nt548-db (DataOps): db_check / db_backup say what, the run summary says
+# where; the fix is never automatic except pending migrations (db_check --fix).
+DB_RULES = {
+    "DbCheckFailures": (
+        "db_check found a failure in the app database: a pending migration, a missing table, orphan rows, a broken "
+        "index or a broken journey. The summary of the last nt548-db run names it and the action.",
+        [("gh run list --workflow nt548-db.yml --limit 3", "open the last db_check summary: which finding failed"),
+         ("gh workflow run nt548-db.yml -f source=lab -f action=check", "check again once handled"),
+         ("python3 ops/nt548/db_check.py --fix", "on the ops machine, only for a pending migration")]),
+    "DbBackupAgeHours": (
+        "No fresh database dump: the hourly nt548-db job could not dump (S3, disk, runner down). A restore now would "
+        "lose everything written since the newest dump.",
+        [("gh workflow run nt548-db.yml -f source=lab -f action=backup", "dump now and see the error if any"),
+         ("gh workflow run nt548-db.yml -f source=lab -f action=drill", "prove the newest dump restores")]),
+}
 MARKER = "<!-- nt548-incident: {} -->"
 EPISODE = "<!-- nt548-incident-at: {} {} -->"  # alarm name + when it entered ALARM: the scheduled watch reports it once
 
@@ -261,6 +276,11 @@ def rules(inc: Incident) -> tuple[list[dict], list[dict]]:
     for e in errors[:2]:
         hyp.append({"text": f"New or growing error lines {code(e.facts['pattern'])} point at where it fails.",
                     "evidence": [e.id] + mid, "confidence": "medium"})
+    if inc.metric in DB_RULES:
+        text, db_cmds = DB_RULES[inc.metric]
+        cite = mid or [inc.evidence[0].id]
+        hyp.insert(0, {"text": text, "evidence": cite, "confidence": "high"})
+        cmds[:0] = [{"cmd": c, "why": why, "evidence": cite} for c, why in db_cmds]
     metric = inc.metric.lower()
     if not inc.of("deploy"):
         if "requestcount" in metric:

@@ -138,6 +138,44 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   tags = local.tags
 }
 
+# ---------- database (DataOps, workflow nt548-db) ----------
+
+# db_check.py and db_backup.py put NT548/DB metrics from the ops machine every hour while the lab is up. No data means
+# the job did not run (lab down, runner off), which is not an incident by itself: missing data does not breach.
+resource "aws_cloudwatch_metric_alarm" "db_check" {
+  alarm_name          = "${var.name_prefix}-db-check"
+  alarm_description   = "DataOps: db_check found a failure in the app database (pending migration, missing table, orphan rows, broken index or journey). The nt548-db run summary names it and the action."
+  namespace           = "NT548/DB"
+  metric_name         = "DbCheckFailures"
+  statistic           = "Maximum"
+  period              = 3600
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+  dimensions          = { Stack = var.name_prefix }
+  tags                = local.tags
+}
+
+resource "aws_cloudwatch_metric_alarm" "db_backup_age" {
+  alarm_name          = "${var.name_prefix}-db-backup-age"
+  alarm_description   = "DataOps: the newest database dump is older than ${var.db_backup_max_age_hours} h; a restore would lose more than that."
+  namespace           = "NT548/DB"
+  metric_name         = "DbBackupAgeHours"
+  statistic           = "Maximum"
+  period              = 3600
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = var.db_backup_max_age_hours
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+  dimensions          = { Stack = var.name_prefix }
+  tags                = local.tags
+}
+
 # ---------- dashboard ----------
 
 locals {
@@ -200,12 +238,27 @@ locals {
         }
       },
       {
+        type   = "metric"
+        width  = 24
+        height = 6
+        properties = {
+          title  = "Database (db_check, hourly): failures, warnings, backup age (h), connections (%)"
+          region = var.region
+          view   = "timeSeries"
+          stat   = "Maximum"
+          period = 3600
+          metrics = [for m in ["DbCheckFailures", "DbCheckWarnings", "DbBackupAgeHours", "DbConnectionsPct"] :
+          ["NT548/DB", m, "Stack", var.name_prefix, { label = m }]]
+        }
+      },
+      {
         type   = "alarm"
         width  = 24
         height = 4
         properties = {
-          title  = "Alarms"
-          alarms = concat([for a in aws_cloudwatch_metric_alarm.color : a.arn], [aws_cloudwatch_metric_alarm.alb_5xx.arn], var.extra_alarm_arns)
+          title = "Alarms"
+          alarms = concat([for a in aws_cloudwatch_metric_alarm.color : a.arn], [aws_cloudwatch_metric_alarm.alb_5xx.arn],
+          [aws_cloudwatch_metric_alarm.db_check.arn, aws_cloudwatch_metric_alarm.db_backup_age.arn], var.extra_alarm_arns)
         }
       },
     ],

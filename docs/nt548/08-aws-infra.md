@@ -155,13 +155,16 @@ Kiểm trên lab:
 | `<prefix>-<màu>-no-healthy` | `HealthyHostCount` | màu không còn máy healthy (mất số đo cũng tính là kêu) |
 | `<prefix>-alb-5xx` | `HTTPCode_ELB_5XX_Count`, cả ALB | ALB tự trả 502 / 503 / 504 |
 | `<prefix>-<màu>-{latency,errors,requests}-anomaly` | như trên, ngưỡng là dải học được | ra khỏi dải 2 độ lệch chuẩn (#36) |
+| `<prefix>-db-check` | `NT548/DB DbCheckFailures` (workflow `nt548-db`) | `db_check` thấy DB thiếu hoặc hỏng (`05-dataops.md`, Giám sát database) |
+| `<prefix>-db-backup-age` | `NT548/DB DbBackupAgeHours` | bản sao lưu DB mới nhất cũ hơn 26 giờ |
 
 Hai alarm theo máy (`unhealthy`, `no-healthy`) lấp chỗ hở mà #39 chỉ ra: tắt một bản app chỉ gây 1 lỗi 5xx, nên metric 5xx không bắt được.
 
-Dashboard có 7 ô:
+Dashboard có 8 ô (ô database thêm ngày 04/12; ảnh chụp ở lab 29/11 có 7 ô):
 - request, 5xx, p95, số máy healthy, mỗi màu một đường;
 - CPU từng ASG, có vạch target;
 - số máy đang chạy;
+- database: số fail, số warn của `db_check`, tuổi bản sao lưu, % kết nối;
 - trạng thái mọi alarm.
 
 Log container vào log group của màu (driver `awslogs`, xem #25). Đọc log và alarm bằng công cụ AIOps:

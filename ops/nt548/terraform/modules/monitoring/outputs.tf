@@ -9,9 +9,11 @@ output "log_group_names" {
 }
 
 output "alarm_names" {
-  description = "<color>-<5xx|p95|unhealthy|no-healthy> and alb-5xx => alarm name."
+  description = "<color>-<5xx|p95|unhealthy|no-healthy>, alb-5xx, db-check, db-backup-age => alarm name."
   value = merge({ for k, a in aws_cloudwatch_metric_alarm.color : k => a.alarm_name },
-  { "alb-5xx" = aws_cloudwatch_metric_alarm.alb_5xx.alarm_name })
+    { "alb-5xx"  = aws_cloudwatch_metric_alarm.alb_5xx.alarm_name,
+      "db-check" = aws_cloudwatch_metric_alarm.db_check.alarm_name,
+  "db-backup-age" = aws_cloudwatch_metric_alarm.db_backup_age.alarm_name })
 }
 
 output "dashboard_url" {

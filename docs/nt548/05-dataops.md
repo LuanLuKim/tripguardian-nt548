@@ -126,6 +126,77 @@ sequenceDiagram
   - `data r-b-drop`: dừng ở gate, traffic không đổi;
   - `rollback`: về `r-a`.
 
+## Giám sát database
+
+Release dữ liệu địa điểm có `data_check`. Postgres của app (người dùng, journey, chuyến đi) cũng cần kiểm tương tự: có đủ không, có hỏng không, có khỏe không. Ba script lo phần này:
+
+| Script | Làm gì |
+|---|---|
+| `ops/nt548/db_check.py` | kiểm DB, in bảng kèm cách xử lý, đẩy số lên CloudWatch |
+| `ops/nt548/db_backup.py` | `pg_dump` lên S3, tính tuổi bản sao lưu, diễn tập khôi phục, khôi phục thật |
+| `ops/nt548/db_rehearsal.py` | cố tình làm hỏng DB từng kiểu, xem `db_check` có bắt được không, xử lý, kiểm lại |
+
+### `db_check` kiểm gì
+
+| Nhóm | Kiểm | Mức |
+|---|---|---|
+| Thiếu | migration trong repo chưa chạy trên DB | fail |
+| Thiếu | DB có migration mà code không biết (DB mới hơn code) | warn |
+| Thiếu | bảng, extension mà các migration đã chạy phải tạo ra | fail |
+| Hỏng | dòng vi phạm khóa ngoại (dòng mồ côi) | fail |
+| Hỏng | index btree hỏng (`amcheck`) | fail |
+| Hỏng | journey có `envelope` không phải JSON object | fail |
+| Hỏng | journey ghim release không còn được phục vụ (người dùng sẽ nhận 409) | warn |
+| Sức khỏe | kết nối > 80 %, transaction chạy > 5 phút, phiên treo giữa transaction, bảng phình vì dòng chết, dung lượng | warn |
+
+Khóa ngoại được Postgres kiểm lúc ghi, nhưng vẫn có thể bị phá: khôi phục với trigger tắt, hoặc ai đó sửa tay. Vì vậy `db_check` quét lại mọi khóa ngoại của schema; danh sách khóa đọc từ `pg_constraint`, không viết tay. Không có bằng chứng thì báo `unknown`, ví dụ khi không cài được `amcheck` hoặc không biết release nào đang phục vụ. `unknown` không làm run đỏ.
+
+### Cách xử lý
+
+Hệ thống chỉ tự sửa một việc an toàn: `db_check --fix` chạy migration còn thiếu. Lệnh này chạy lại nhiều lần cũng không sao, và có khóa để hai máy không chạy cùng lúc. Mọi việc khác do người quyết, giống luật của AIOps: chỉ `canary_watch` được tự rollback.
+
+| Gặp | Làm |
+|---|---|
+| migration còn thiếu | `db_check --fix` |
+| mất bảng, dòng mồ côi, journey hỏng | `db_backup.py restore --to <nơi lưu> --url <DB> --confirm <tên DB>`. Mất những gì ghi sau bản sao lưu mới nhất |
+| index hỏng | `REINDEX INDEX CONCURRENTLY`; bảng hỏng thì khôi phục |
+| journey ghim release cũ | phục vụ lại release đó ở màu rảnh (`nt548-data-release`), hoặc để người dùng tạo lại chuyến |
+| phiên treo giữa transaction | `pg_terminate_backend(pid)` |
+| bảng phình | `VACUUM (ANALYZE)`; kiểm autovacuum |
+
+`restore` bắt gõ lại tên DB (`--confirm`), để không ai khôi phục nhầm DB. Trước khi khôi phục, script kiểm sha256 của bản sao lưu. Bản hỏng thì dừng và báo dùng bản cũ hơn.
+
+### Trên lab
+
+Workflow `nt548-db` chạy trên runner của máy ops, cạnh Postgres, mỗi giờ khi lab bật:
+1. `db_check` đẩy metric `NT548/DB` lên CloudWatch;
+2. bản sao lưu mới nhất cũ hơn 20 giờ thì `pg_dump` lên bucket state, prefix `db-backup/`, giữ 7 bản;
+3. đẩy tuổi bản sao lưu thành metric.
+
+Module `monitoring` có hai alarm mới:
+- `nt548-db-check`: `db_check` có fail;
+- `nt548-db-backup-age`: bản sao lưu mới nhất cũ hơn 26 giờ.
+
+Hai alarm này gửi mail như các alarm khác. Vì có tiền tố `nt548-`, `incident.py` cũng tự mở issue cho chúng; issue gợi ý lệnh xem kết quả `db_check` và lệnh sao lưu lại. Dashboard có thêm một ô cho database.
+
+Chạy tay: `gh workflow run nt548-db.yml -f source=lab -f action=backup` hoặc `-f action=drill`. `drill` khôi phục bản mới nhất vào DB tạm `tg_drill`, chạy `db_check` trên đó, so số dòng từng bảng với DB thật, rồi xóa DB tạm. Kết quả có tuổi bản sao lưu (RPO: khôi phục thì mất bao nhiêu) và thời gian khôi phục (RTO).
+
+### Diễn tập lỗi
+
+`db_rehearsal.py` chạy trên Postgres tạm (CI dùng service `postgres:16`). Mỗi ca làm hỏng DB một kiểu, chạy `db_check`, xử lý theo bảng trên, rồi kiểm lại. Chạy ngày 04/12 trên máy local, Postgres 16:
+
+| Ca | Làm hỏng | `db_check` thấy | Xử lý | Sau đó |
+|---|---|---|---|---|
+| pending | code có `009`, DB dừng ở `008` | fail | `db_check --fix` | ok |
+| orphans | xóa chuyến `j0` khi tắt trigger | fail: dòng mồ côi | khôi phục từ bản sao lưu | ok |
+| table_gone | `DROP TABLE notifications` | fail: thiếu bảng | khôi phục | ok |
+| bad_envelope | envelope của `j1` thành chuỗi | fail | khôi phục | ok |
+| stale_pin | `j2` ghim `r-old`, đang phục vụ `r-a`, `r-b` | warn | người quyết: ở đây ghim lại `r-a` | ok |
+| idle_tx | một phiên treo giữa transaction | warn | `pg_terminate_backend` | ok |
+| drill | – | ok trên bản khôi phục | khôi phục vào DB rỗng trong 1,39 s | số dòng khớp DB thật |
+
+Chưa làm: kiểm index hỏng bằng cách cố tình phá file dữ liệu. Việc này cần sửa byte trên đĩa của Postgres, nên chỉ có phần `amcheck` chạy trên index lành.
+
 ## Nghiên cứu cho báo cáo (#12)
 
 **DataOps** đưa cách làm của DevOps vào dữ liệu: dữ liệu có phiên bản bất biến, mỗi phiên bản đi qua kiểm tự động trước khi dùng, và được triển khai / lùi bằng cùng một quy trình như code (pipeline, canary, rollback). Mục tiêu là release dữ liệu hỏng không tới được người dùng, và nếu có tới thì lùi lại được trong vài phút.
@@ -155,4 +226,6 @@ Nếu đưa dữ liệu thật 274 GB lên AWS, DVC (remote S3) là bước ti�
 | Gate, đổi r-a → r-b, journey ghim, 409, rollback trên harness thật | `ops/nt548/data_rehearsal.sh`, `nt548-data-release.yml` | xanh: 67 s trên WSL, job 1 phút 50 giây trên GitHub |
 | `stage` không đổi pointer khi `data_check` đỏ; lùi release qua cùng gate; `--skip-check` | `tests/nt548/test_data_release.py` | xanh |
 | Đổi dữ liệu trên AWS: màu rảnh nhận release mới + image của màu live, canary, promote / lùi; release bị gate chặn không bao giờ nhận traffic; deploy code sau đó giữ release mới | `tests/nt548/test_deploy_aws.py`, `terraform test` của `app_asg` | xanh (giả lập); chưa chạy trên lab |
+| `db_check`, sao lưu (giữ N bản, tuổi, sha256 sai bị từ chối), `restore` cần `--confirm`, cả bài diễn tập lỗi database | `tests/nt548/test_db_check.py`, `nt548-db.yml` | xanh trên local (8/8 test, 8/8 ca diễn tập) |
+| Alarm `db-check`, `db-backup-age` | `terraform test` của `monitoring` và `envs/demo` | xanh |
 | `r-b-drop`, `r-b-nocoords` dừng ở gate, không màu nào lên | như trên, `candidate=r-b-drop` | dừng, exit 1: `40 -> 32 places (20% drop, limit 10%)` ([run 24/11](https://github.com/LuanLuKim/tripguardian-nt548/actions/runs/45371363748)) |

@@ -1,0 +1,135 @@
+name: nt548-db
+
+# DataOps for the app's Postgres (docs/nt548/05-dataops.md, "Database"): db_check.py (missing, broken, health),
+# db_backup.py (dump, age, restore drill, restore), db_rehearsal.py (break it on purpose, catch it, handle it).
+# - drill: a GitHub runner with a throwaway postgres:16. Unit tests, then the fault drill: pending migration, orphans,
+#   dropped table, broken envelope, stale pin, idle transaction, restore drill. Table in the job summary.
+#   Runs on PRs touching these files or migrations/, and by hand (source=drill).
+# - lab: the self-hosted runner on the ops machine (LabInstanceProfile), next to the lab's Postgres. Every hour while
+#   NT548_DEPLOY_ENABLED is "true": db_check -> CloudWatch metrics NT548/DB (alarms nt548-db-check and
+#   nt548-db-backup-age in modules/monitoring, which incident.py turns into an issue); a dump to the state bucket
+#   (prefix db-backup/) when the newest is older than 20 h; backup age as a metric. By hand: action=backup forces a
+#   dump, action=drill restores the newest dump into a scratch database and checks it. Nothing here writes to the live
+#   database except --fix, which only applies pending migrations.
+on:
+  pull_request:
+    paths:
+      - ops/nt548/db_check.py
+      - ops/nt548/db_backup.py
+      - ops/nt548/db_rehearsal.py
+      - tests/nt548/test_db_check.py
+      - migrations/**
+      - .github/workflows/nt548-db.yml
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      source:
+        type: choice
+        options: [drill, lab]
+        default: drill
+      action:
+        description: lab only
+        type: choice
+        options: [check, backup, drill]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nt548-db-${{ github.event_name == 'pull_request' && github.ref || 'main' }}-${{ inputs.source || github.event_name }}
+  cancel-in-progress: false
+
+env:
+  NAME_PREFIX: ${{ vars.NT548_NAME_PREFIX || 'nt548' }}
+  PG: docker run --rm -i --network host postgres:16
+
+jobs:
+  drill:
+    if: github.event_name == 'pull_request' || inputs.source == 'drill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: drill
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NT548_PG_ADMIN_URL: postgresql://postgres:drill@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "psycopg[binary,pool]>=3.2" python-dotenv "pytest>=8"
+      - run: docker pull -q postgres:16
+      - name: unit tests (and the drill once, through pytest)
+        run: NT548_PG_PREFIX="$PG" pytest -q tests/nt548/test_db_check.py
+      - name: fault drill
+        run: |
+          python ops/nt548/db_rehearsal.py --admin-url "$NT548_PG_ADMIN_URL" --pg "$PG" --md drill.md
+      - if: always()
+        run: |
+          { echo "### Database fault drill (DataOps)"; echo; cat drill.md 2>/dev/null || echo "no table"; } >> "$GITHUB_STEP_SUMMARY"
+
+  lab:
+    if: >-
+      inputs.source == 'lab' || (github.event_name == 'schedule' && vars.NT548_DEPLOY_ENABLED == 'true')
+    runs-on: [self-hosted, nt548-aws]
+    timeout-minutes: 20
+    env:
+      AWS_DEFAULT_REGION: us-east-1
+      ACTION: ${{ inputs.action || 'check' }}
+      RELEASES: ${{ vars.NT548_SERVED_RELEASES || 'r-a,r-b' }}
+    steps:
+      - uses: actions/checkout@v4
+      # the ops machine runs Python 3.9 with boto3; the job brings the rest (user-data is never re-run, see bootstrap)
+      - run: python3 -m pip install --user -q "psycopg[binary,pool]>=3.2" python-dotenv boto3
+      - name: database URL and dump location
+        run: |
+          url=$(aws ssm get-parameter --name "/$NAME_PREFIX/database-url" --with-decryption --query Parameter.Value --output text)
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "DUMPS=s3://$NAME_PREFIX-tfstate-$account/db-backup" >> "$GITHUB_ENV"
+      - name: db_check -> CloudWatch
+        run: |
+          set +e
+          python3 ops/nt548/db_check.py --releases "$RELEASES" --cloudwatch NT548/DB --name-prefix "$NAME_PREFIX" --md check.md
+          code=$?
+          set -e
+          { echo "### db_check on the lab ($(date -u +%FT%TZ))"; echo; cat check.md; } >> "$GITHUB_STEP_SUMMARY"
+          echo "CHECK_EXIT=$code" >> "$GITHUB_ENV"
+      - name: backup when due
+        run: |
+          age=$(python3 ops/nt548/db_backup.py age --to "$DUMPS" | python3 -c "import json,sys; a=json.load(sys.stdin)['age_hours']; print(-1 if a is None else a)")
+          if [ "$ACTION" = backup ] || python3 -c "import sys; a=float(sys.argv[1]); sys.exit(0 if a < 0 or a > 20 else 1)" "$age"; then
+            python3 ops/nt548/db_backup.py backup --url "$DATABASE_URL" --to "$DUMPS" --keep 7 --pg "$PG" --out backup.json
+            { echo; echo "backup: $(python3 -c "import json; d=json.load(open('backup.json')); print(d['name'], d['bytes'], 'bytes')")"; } >> "$GITHUB_STEP_SUMMARY"
+            age=0
+          fi
+          aws cloudwatch put-metric-data --namespace NT548/DB --metric-name DbBackupAgeHours --unit None \
+            --dimensions "Stack=$NAME_PREFIX" --value "$age"
+      - name: restore drill
+        if: env.ACTION == 'drill'
+        run: |
+          scratch="${DATABASE_URL%/*}/tg_drill"
+          python3 - "$DATABASE_URL" <<'EOF'
+          import sys, psycopg
+          with psycopg.connect(sys.argv[1], autocommit=True) as c:
+              c.execute("DROP DATABASE IF EXISTS tg_drill WITH (FORCE)")
+              c.execute("CREATE DATABASE tg_drill")
+          EOF
+          set +e
+          python3 ops/nt548/db_backup.py drill --to "$DUMPS" --scratch-url "$scratch" --live-url "$DATABASE_URL" --pg "$PG" --md drill.md
+          code=$?
+          set -e
+          python3 -c "import sys, psycopg; c = psycopg.connect(sys.argv[1], autocommit=True); c.execute('DROP DATABASE IF EXISTS tg_drill WITH (FORCE)')" "$DATABASE_URL"
+          { echo; cat drill.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: verdict
+        run: exit "$CHECK_EXIT"

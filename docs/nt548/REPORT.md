@@ -342,6 +342,16 @@ Lượt `r-b-drop` chặn đúng, nhưng job đỏ vì `terraform apply` hết 1
 
 Lùi dữ liệu không dựng máy mới: màu cũ vẫn chạy release cũ, nên chỉ cần đổi trọng số.
 
+**Giám sát database (04/12).** Postgres của app (người dùng, journey, chuyến đi) có kiểm riêng; chi tiết ở `05-dataops.md`, mục Giám sát database.
+- `db_check.py` kiểm ba nhóm:
+  - thiếu: migration chưa chạy, bảng, extension;
+  - hỏng: dòng mồ côi theo mọi khóa ngoại, index (`amcheck`), journey hỏng hoặc ghim release không còn phục vụ;
+  - sức khỏe: kết nối, transaction treo, bảng phình, dung lượng.
+- Chỉ một việc được tự sửa: chạy migration còn thiếu. Việc khác chỉ báo kèm cách xử lý, người quyết.
+- `db_backup.py` sao lưu lên S3, kiểm sha256, diễn tập khôi phục vào DB tạm. Khôi phục thật bắt gõ lại tên DB.
+- Trên lab, workflow `nt548-db` chạy mỗi giờ và đẩy metric lên CloudWatch. Hai alarm mới: `db-check` và `db-backup-age`. `incident.py` mở issue cho chúng như các alarm khác.
+- Bài diễn tập cố tình làm hỏng DB sáu kiểu: cả sáu bị bắt, xử lý xong DB về ok. Bản sao lưu khôi phục vào DB rỗng trong 1,39 s, số dòng khớp DB thật. Chưa chạy trên lab.
+
 **Vì sao không dùng DVC, lakeFS, Great Expectations.** Định dạng release đã có sẵn phiên bản theo nội dung, hash và pointer nguyên tử. DVC và lakeFS sẽ làm lại phần đó, và lakeFS cần thêm server và S3. Great Expectations kéo nhiều phụ thuộc cho bảy kiểm chỉ khoảng 200 dòng. Nếu đưa dữ liệu thật lên AWS, DVC với remote S3 là bước tiếp hợp lý để chép release giữa các máy.
 
 ## 8. Chi phí

@@ -4,7 +4,6 @@ photo; nothing it embeds is stored by this module."""
 
 from __future__ import annotations
 
-import fcntl
 import io
 import os
 import threading
@@ -29,6 +28,10 @@ WATCH_TICK_S = 3
 
 def gpu_leased(path: str = LEASE) -> bool:
     """True while another process holds the GPU lease (`scripts/gpu_lease.sh`, i.e. `flock -x <path> <cmd>`)."""
+    try:
+        import fcntl
+    except ImportError:
+        return False  # The Bash GPU lease is only used on POSIX hosts.
     try:
         fd = os.open(path, os.O_RDONLY)
     except OSError:

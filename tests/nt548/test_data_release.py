@@ -2,6 +2,7 @@
 does, rolling back passes the same gate, and --skip-check is the only way around it."""
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def test_broken_release_never_moves_the_pointer(sample, tmp_path, capsys):
     data = tmp_path / "green"
     a = data_release.stage(data, [], sample / "r-a")
     for bad, check in (("r-b-drop", "drop"), ("r-b-nocoords", "schema")):
-        with pytest.raises(SystemExit, match=f"data_check refused .*; {data} still serves {a}"):
+        with pytest.raises(SystemExit, match=f"data_check refused .*; {re.escape(str(data))} still serves {a}"):
             data_release.stage(data, [], sample / bad)
         assert current(data) == a
         assert f"fail  {check}" in capsys.readouterr().out

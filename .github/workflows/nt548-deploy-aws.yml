@@ -1,7 +1,7 @@
 name: nt548-deploy-aws
 
 # #29: blue/green release on the AWS lab through Terraform (ops/nt548/deploy_aws.sh, docs/nt548/01-ci-cd.md).
-# - After nt548-images built :<sha> on main: idle color gets it -> healthy -> 10 % canary -> watch -> promote / roll back.
+# - After CI, rehearsal and image publication for a push to main, release only the current tip.
 # - Manual: action=deploy (any sha already on GHCR), rollback (< 1 min, only the weight changes), status,
 #   data (#11: idle color gets data_release with the live image -> canary -> promote; data_check gates it on the
 #   instance).
@@ -51,21 +51,39 @@ env:
   AWS_DEFAULT_REGION: us-east-1
   TF_IN_AUTOMATION: "1"
   NAME_PREFIX: ${{ vars.NT548_NAME_PREFIX || 'nt548' }}
+  TF_VAR_live_runtime_parameter: ${{ vars.NT548_LIVE_RUNTIME_PARAMETER || '' }}
+  TF_VAR_app_base_url: ${{ vars.NT548_LIVE_APP_BASE_URL || '' }}
+  TF_VAR_certificate_arn: ${{ vars.NT548_LIVE_CERTIFICATE_ARN || '' }}
   FIRST_DEPLOY: ${{ github.event_name == 'workflow_run' && '0' || '1' }}
 
 jobs:
   self-hosted:
     if: >-
       vars.NT548_DEPLOY_ENABLED == 'true' && (inputs.runner || 'self-hosted') == 'self-hosted' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_sha == github.sha))
     runs-on: [self-hosted, nt548-aws]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - run: bash ops/nt548/aws.sh init   # the state is in the bootstrap's bucket (#22)
-      - run: bash ops/nt548/deploy_aws.sh "$ACTION" "$([ "$ACTION" = data ] && echo "$DATA_RELEASE" || echo "$SHA")"
+      - name: Check main again after waiting for the runner
+        if: github.event_name == 'workflow_run'
+        id: candidate
+        shell: bash
+        run: |
+          tip=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${tip%%[[:space:]]*}" != "$SHA" ]]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "Skipped $SHA because main has moved." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.candidate.outputs.stale != 'true'
+        run: bash ops/nt548/aws.sh init   # the state is in the bootstrap's bucket (#22)
+      - if: steps.candidate.outputs.stale != 'true'
+        run: bash ops/nt548/deploy_aws.sh "$ACTION" "$([ "$ACTION" = data ] && echo "$DATA_RELEASE" || echo "$SHA")"
 
   github:
     if: vars.NT548_DEPLOY_ENABLED == 'true' && inputs.runner == 'github'

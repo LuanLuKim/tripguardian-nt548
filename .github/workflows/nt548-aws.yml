@@ -39,6 +39,9 @@ env:
   AWS_DEFAULT_REGION: us-east-1
   TF_IN_AUTOMATION: "1"
   NAME_PREFIX: ${{ vars.NT548_NAME_PREFIX || 'nt548' }}
+  TF_VAR_live_runtime_parameter: ${{ vars.NT548_LIVE_RUNTIME_PARAMETER || '' }}
+  TF_VAR_app_base_url: ${{ vars.NT548_LIVE_APP_BASE_URL || '' }}
+  TF_VAR_certificate_arn: ${{ vars.NT548_LIVE_CERTIFICATE_ARN || '' }}
 
 jobs:
   lab:

@@ -176,6 +176,11 @@ release() {  # release <image-sha|""> <data release|"">: one of the two changes 
   live=$(live_color); idle=$([ "$live" = blue ] && echo green || echo blue)
   local live_tag live_data prev_data rb rg
   if [ "$live" = blue ]; then live_tag=$TAG_BLUE live_data=$DATA_BLUE; else live_tag=$TAG_GREEN live_data=$DATA_GREEN; fi
+  # Repeating an automatic release would overwrite the only rollback image.
+  if [[ "$FIRST_DEPLOY" == 0 && -n "$sha" && "$sha" == "$live_tag" ]]; then
+    summary "$what: already live on $live, keeping $idle for rollback"
+    return 0
+  fi
   # what the idle color runs now, to go back to when the new release never gets healthy
   if [ "$idle" = blue ]; then prev_data=$DATA_BLUE; else prev_data=$DATA_GREEN; fi
   rb=$TAG_BLUE rg=$TAG_GREEN

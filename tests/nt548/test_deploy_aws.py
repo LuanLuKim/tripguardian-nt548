@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "ops/nt548/deploy_aws.sh"
@@ -103,6 +104,40 @@ def weights(s):
     return [(a["image_tag_blue"], a["image_tag_green"], a["weight_blue"]) for a in s["applies"]]
 
 
+def test_main_publish_requires_ci_then_blue_green():
+    workflows = ROOT / ".github/workflows"
+    pipeline = yaml.load((workflows / "nt548-images.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert pipeline["on"]["push"]["branches"] == ["main"]
+    jobs = pipeline["jobs"]
+    assert {jobs[j]["uses"] for j in jobs["bluegreen"]["needs"]} == {
+        "./.github/workflows/test.yml", "./.github/workflows/nt548-ci.yml",
+    }
+    assert jobs["bluegreen"]["uses"] == "./.github/workflows/nt548-bluegreen.yml"
+    assert jobs["build"]["needs"] == "bluegreen"
+    assert pipeline["permissions"] == {"contents": "read"}
+    assert jobs["build"]["permissions"]["packages"] == "write"
+
+
+@pytest.mark.parametrize("tip", ["current", "newer", "unavailable"])
+def test_automatic_deploy_rechecks_main_before_aws(tmp_path, tip):
+    workflow = yaml.safe_load((ROOT / ".github/workflows/nt548-deploy-aws.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["self-hosted"]["steps"]
+    check = next(step for step in steps if step.get("id") == "candidate")
+    for step in steps:
+        if "ops/nt548/" in step.get("run", ""):
+            assert steps.index(check) < steps.index(step)
+            assert step["if"] == "steps.candidate.outputs.stale != 'true'"
+
+    output = tmp_path / "output"
+    output.touch()
+    git = 'git() { return 2; }' if tip == "unavailable" else f'git() {{ printf "{tip}\\trefs/heads/main\\n"; }}'
+    p = subprocess.run([BASH, "-eo", "pipefail", "-c", git + "\n" + check["run"]],
+                       env={**os.environ, "SHA": "current", "GITHUB_OUTPUT": output.as_posix(),
+                            "GITHUB_STEP_SUMMARY": (tmp_path / "summary").as_posix()})
+    assert (p.returncode != 0) == (tip == "unavailable")
+    assert output.read_text().strip() == ("stale=true" if tip == "newer" else "")
+
+
 def test_first_deploy_puts_the_sha_on_both_colors(env):
     p, s = run(env, "deploy", "sha1")
     assert p.returncode == 0, p.stderr
@@ -123,6 +158,26 @@ def test_automatic_run_still_releases_onto_a_running_environment(env):
     p, s = run(env, "deploy", "sha2", FIRST_DEPLOY="0")
     assert p.returncode == 0, p.stderr
     assert weights(s)[1:] == [("sha1", "sha2", 100), ("sha1", "sha2", 90), ("sha1", "sha2", 0)]
+
+
+def test_repeated_automatic_deploy_preserves_the_rollback_image(env):
+    run(env, "deploy", "sha1")
+    _, before = run(env, "deploy", "sha2")
+    p, after = run(env, "deploy", "sha2", FIRST_DEPLOY="0")
+    assert p.returncode == 0, p.stderr
+    assert "already live" in p.stdout
+    assert after == before
+    p, state = run(env, "rollback")
+    assert p.returncode == 0, p.stderr
+    assert weights(state)[-1] == ("sha1", "sha2", 100)
+
+
+def test_manual_redeploy_of_live_tag_is_still_allowed(env):
+    run(env, "deploy", "sha1")
+    p, state = run(env, "deploy", "sha1")
+    assert p.returncode == 0, p.stderr
+    assert "promoted green" in p.stdout
+    assert len(state["canary"]) == 1
 
 
 def test_deploy_goes_idle_then_canary_then_promote(env):

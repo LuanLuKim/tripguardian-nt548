@@ -6,6 +6,80 @@ Thiết kế đã chốt: `docs/plans/2026-11-20-nt548-devops-design.md`. Đọc
 
 Đã làm gì, công nghệ nào, DataOps và AIOps đang chạy ra sao, còn lại gì: [PROJECT-STATUS.md](PROJECT-STATUS.md). Số đo và bằng chứng: [REPORT.md](REPORT.md). Sơ đồ kết nối (Mermaid, có màu): [DIAGRAMS.md](DIAGRAMS.md).
 
+## Vấn đáp trong 6 phút
+
+### Dashboard chạy trên máy
+
+Trên Windows, nhấp đúp [Start_Dashboard.cmd](../../ops/nt548/Start_Dashboard.cmd) để mở [PostgreSQL](http://127.0.0.1:8548/#database). Nếu dashboard đang chạy, tệp này mở lại trang. Nếu tự chạy từ gốc repo, dùng lệnh dưới đây. Dùng Ctrl+C để dừng tiến trình trong cửa sổ lệnh. Bỏ `--aws` để chỉ đọc số liệu đã lưu và diễn tập cục bộ.
+
+```powershell
+.\.venv\Scripts\python.exe ops/nt548/ops_live.py --aws
+```
+
+- **AIOps** → **Tạo lỗi 5xx và rollback**. Hai lô đầu đi qua Blue. Trong thử nghiệm canary, 10% yêu cầu vào Green và cứ năm yêu cầu Green có một lỗi. Sau khi đủ mẫu, `canary_watch.decide` quyết định với ngưỡng lấy từ `canary.yaml`. Bốn lô cuối kiểm tra phục hồi. Đây là HTTP mô phỏng trong bộ nhớ, hoàn toàn tách khỏi ALB. Các cột cập nhật theo từng lô.
+- **AIOps** → chọn một trong bốn chuỗi mô phỏng → **Luna giải thích**. Tính lại bằng chứng với `incident.py`, gửi riêng bằng chứng của chuỗi đã chọn qua 9Router trên máy và kiểm tra mã bằng chứng trong câu trả lời. Nút này cần Node.js, 9Router có kết nối Codex Free và mạng. Mỗi lần gọi dùng khóa tạm và thu hồi sau khi gọi. Kết quả hợp lệ lưu trong `ops/nt548/state/e2e`. Các nhận xét này áp dụng cho dữ liệu mô phỏng của ca được chọn, độc lập với biểu đồ canary và AWS.
+- **DataOps** → **Chạy 5 bước DataOps**. Xem tiến độ và số nơi còn phục vụ qua từng bước. Khi xong, biểu đồ đổi sang kết quả vừa đo. Dữ liệu thử nằm trong thư mục tạm.
+- **PostgreSQL**. Mỗi phút, `ops_database.py` tìm lại EC2 Blue theo tên stack rồi dùng SSM chạy truy vấn chỉ đọc trong harness. Máy lưu tối đa 360 mẫu. Biểu đồ hiển thị tối đa 60 mẫu gần nhất. `db_check` kiểm tra bản ghi mồ côi, sức khỏe, migration và hành trình ghim release khi có dữ liệu. Chỉ kiểm tra B-tree nếu có sẵn `amcheck`. Số tệp dump và tuổi tệp dựa trên metadata S3. **Luna giải thích** gửi các chỉ số tổng hợp của mẫu gần nhất qua 9Router và lưu kết quả theo thời điểm mẫu. Không gửi nội dung hành trình hay thông tin đăng nhập.
+- **AWS CloudWatch**. Với `--aws`, máy đọc dashboard `nt548-e2e` mỗi phút. Nếu cả hai nguồn AWS liên tục không phản hồi, sau ba lần thử máy chuyển sang kiểm tra ba phút một lần. Mỗi nguồn giữ kết quả thành công gần nhất. Để kết nối lại, cần có credential lab còn hiệu lực và hạ tầng [nt548-e2e](08-aws-infra.md) đang chạy ở `us-east-1`. Bấm **Đo ngay** trong PostgreSQL để thử sớm. Nếu credential thay đổi, tải lại trang sau khi dashboard nhận mẫu mới. Dashboard không tự tạo hạ tầng AWS.
+
+### Mở lại sau khi tắt lab
+
+Máy tự xuất `ops/nt548/state/e2e/NT548_Offline.html` sau mỗi đợt đo và sau lần diễn tập thành công. Có thể mở trực tiếp bằng trình duyệt mà không cần mạng, AWS hay 9Router. Tệp này chứa số liệu đã lưu và kết quả phân tích Luna thành công gần nhất cho từng ca, không chứa khóa phiên. Giữ thư mục `state/e2e` trên máy. Chỉ sao chép riêng tệp HTML nếu cần mang đi trình bày vì thư mục này còn chứa Terraform state. Các số liệu tổng hợp không dùng để khôi phục nội dung PostgreSQL.
+
+### Báo cáo ngoại tuyến
+
+Mở [dashboard ngoại tuyến](../reports/NT548_Dashboard.html) bằng trình duyệt để chọn một trong bốn ca AIOps, xem các bằng chứng E1…En và đối chiếu năm bước DataOps. Nút phát lại chỉ trình chiếu số liệu đã tính. Các ca dùng dữ liệu tổng hợp. Phần giải thích tiếng Việt được soạn theo từng ca, bên dưới là kết luận từ luật của `incident.py`. Các ca này không gọi LLM.
+
+Chạy lại từ gốc repo rồi tải lại trang để xem kết quả mới.
+
+```powershell
+.\.venv\Scripts\python.exe ops/nt548/ops_dashboard.py
+```
+
+Lệnh trên chỉ tạo bản công khai từ dữ liệu tổng hợp. Khi lab `nt548-e2e` đang mở, có boto3 và AWS profile phù hợp, thêm `--aws` để đọc lại ba giờ metric và lịch sử cảnh báo Blue ở `us-east-1`. Bản có số liệu AWS được ghi riêng vào `ops/nt548/state/e2e/NT548_CloudWatch.html`, ngoài Git. Các khoảng trống biểu thị thiếu mẫu.
+
+Mở PowerShell ở gốc repo, phóng to chữ và chạy lần lượt các lệnh bên dưới. Có thể diễn tập khi Learner Lab đã đóng. Máy cần môi trường Python của đồ án và scikit-learn. Lần đầu nên chạy trước để tạo bốn bộ dữ liệu mẫu trong `ops/nt548/state/e2e/defense-1214`. Chương trình dùng thư mục tạm riêng cho mỗi lần đổi phiên bản, không ghi vào dữ liệu web.
+
+### 0:00–0:30 · Giới thiệu
+
+Cho xem danh sách địa điểm trên web hoặc ảnh trong slide. Đặt hai câu hỏi. Nếu nguồn dữ liệu làm mất một phần địa điểm, hệ thống ngăn phát hành bằng cách nào? Nếu sau khi phát hành API trả lỗi, nhóm dựa vào đâu để chọn cách xử lý?
+
+### 0:30–2:30 · DataOps
+
+```powershell
+.\.venv\Scripts\python.exe ops/nt548/defense_demo.py dataops
+```
+
+Chỉ vào `current` và số nơi được đọc lại sau từng lần chạy. Đây là các hàm kiểm tra và phát hành của dự án chạy trên dữ liệu tổng hợp.
+
+| Thao tác | Dấu hiệu cần chỉ ra |
+|---|---|
+| Đặt A làm bản đang phục vụ | Ghi nhớ ID của A và 40 nơi |
+| Đề xuất bản chỉ còn 32 nơi | Mất 20%, vượt ngưỡng 10% trong `data_check.yaml`. Bị chặn, ID vẫn là A |
+| Đề xuất bản thiếu tọa độ | Lỗi trường `identity.lat` và `identity.lng`. ID vẫn là A |
+| Phát hành B hợp lệ | ID đổi sang B, đọc lại 41 nơi |
+| Chủ động rollback | Kiểm tra lại A, ID trở về đúng A, đọc lại 40 nơi |
+
+Nếu thầy hỏi vì sao cần cả hai bước, giải thích rằng kiểm tra trước phát hành ngăn lỗi đã biết. Rollback dùng khi một bản qua kiểm tra nhưng có vấn đề phát hiện sau đó. Xem [DataOps](05-dataops.md) về hành trình ghim dữ liệu cũ.
+
+### 2:30–5:00 · AIOps
+
+```powershell
+.\.venv\Scripts\python.exe ops/nt548/defense_demo.py aiops
+.\.venv\Scripts\python.exe ops/nt548/defense_demo.py aiops --case llm_slow
+```
+
+Cả hai ca dùng chuỗi 240 mẫu giả lập, mỗi phút một mẫu. Mở mục **Evidence** trước khi đọc đề xuất.
+
+- **Lỗi 5xx**. E2 cho thấy trung vị tăng từ 1 lên 32 lỗi/phút. E3 ghi thời điểm các bộ phát hiện báo động. E4 có mẫu log lỗi mới ở `POST /api/plan`. E6 ghi lần deploy trước đó 7 phút. Bản deploy là giả thuyết đáng kiểm tra. Có thể cân nhắc rollback sau khi đối chiếu hai màu.
+- **Dịch vụ mô hình chậm**. E5 cho thấy trung vị thời gian gọi model tăng từ 0,8 lên 2,6 giây. E4 ghi nhận timeout. Kiểm tra gateway và dịch vụ phía sau trước. Trong lần diễn tập này EWMA phát hiện được, Isolation Forest không báo.
+
+Nếu thầy hỏi AI nằm ở đâu, chỉ vào E3. Isolation Forest học từ các mẫu trước sự cố, EWMA theo dõi biến động bằng trung bình trượt có trọng số. Hệ thống kết hợp hai tín hiệu và yêu cầu hai điểm bất thường liên tiếp. Phần viết báo cáo dùng luật và mẫu cố định. Lệnh xử lý chỉ là gợi ý. Phần tự rollback canary có cơ chế riêng trong [tài liệu canary](03-canary-scale.md).
+
+### 5:00–6:00 · Đối chiếu AWS
+
+Trong CloudWatch ở `us-east-1`, mở **Alarms → All alarms → nt548-e2e-blue-unhealthy → History**. Nếu lab đã đóng, dùng phần `SEPARATE AWS RECORD` ở cuối lệnh AIOps trên máy đã lưu `blue-history.json`. Bản trích ngày 14/12/2026 cho thấy `UnHealthyHostCount` chuyển sang ALARM lúc 22:08:48 và về OK lúc 22:11:48 theo giờ Việt Nam. Đây là sự kiện AWS độc lập với hai ca giả lập. Lịch sử này chứng minh cảnh báo đổi trạng thái, chưa xác định nguyên nhân hay cơ chế phục hồi.
+
 ## Hệ thống đích
 
 Triển khai thật lên **AWS Academy Learner Lab** (`us-east-1`, 50 USD mỗi người, không GPU), hạ tầng dựng và xóa bằng Terraform. Chi tiết và lý do: thiết kế bản 3 §5.

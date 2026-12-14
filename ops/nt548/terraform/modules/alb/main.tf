@@ -1,4 +1,4 @@
-# ALB (#24): one internet-facing ALB over the public subnets, a target group per color, and one listener on :80 that
+# ALB (#24): one internet-facing ALB over the public subnets, a target group per color, and one listener that
 # forwards by weight (weight_blue to blue, 100 - weight_blue to green). A release only changes weight_blue; the
 # deploy workflow does that through `terraform apply` (design §7.1), never through the ELB API.
 #
@@ -58,9 +58,12 @@ resource "aws_lb_target_group" "color" {
 }
 
 resource "aws_lb_listener" "http" {
+  # Preserve the resource address for existing deployments.
   load_balancer_arn = aws_lb.this.arn
-  port              = 80
-  protocol          = "HTTP"
+  port              = var.certificate_arn == "" ? 80 : 443
+  protocol          = var.certificate_arn == "" ? "HTTP" : "HTTPS"
+  certificate_arn   = var.certificate_arn == "" ? null : var.certificate_arn
+  ssl_policy        = var.certificate_arn == "" ? null : "ELBSecurityPolicy-TLS13-1-2-2021-06"
 
   default_action {
     type = "forward"

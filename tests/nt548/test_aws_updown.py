@@ -113,11 +113,13 @@ def test_up_starts_ops_inits_the_bootstrap_bucket_and_deploys_the_sha(env):
 def test_up_without_sha_keeps_what_runs(env):
     assert run(env, "up", "abc1234").returncode == 0
     data = json.loads(env["state"].read_text())
-    data["vars"].update(image_tag_green="def5678", weight_blue="0")
+    data["vars"].update(image_tag_green="def5678", weight_blue="0",
+                        data_release_blue="r-demo-a", data_release_green="r-demo-b")
     env["state"].write_text(json.dumps(data))
     assert run(env, "up").returncode == 0
     v = state(env)["vars"]
     assert (v["image_tag_blue"], v["image_tag_green"], v["weight_blue"]) == ("abc1234", "def5678", "0")
+    assert (v["data_release_blue"], v["data_release_green"]) == ("r-demo-a", "r-demo-b")
 
 
 def test_down_destroys_then_stops_ops(env):

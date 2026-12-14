@@ -25,6 +25,23 @@ variables {
   security_group_id = "sg-alb"
 }
 
+run "certificate_enables_https_and_retains_weighted_routing" {
+  command = apply
+
+  variables {
+    certificate_arn = "arn:aws:acm:us-east-1:111111111111:certificate/aaaa0000-bbbb-4444-aaaa-0123456789ab"
+    weight_blue     = 90
+  }
+
+  assert {
+    condition = (aws_lb_listener.http.port == 443 && aws_lb_listener.http.protocol == "HTTPS"
+      && aws_lb_listener.http.certificate_arn == var.certificate_arn
+      && aws_lb_listener.http.default_action[0].type == "forward"
+    && output.weights == { blue = 90, green = 10 })
+    error_message = "the HTTPS listener must use the ACM certificate and forward to both colors by weight"
+  }
+}
+
 run "one_alb_two_colors_all_traffic_to_blue_by_default" {
   command = apply
 

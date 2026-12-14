@@ -39,6 +39,12 @@ variable "health_path" {
   default     = "/"
 }
 
+variable "certificate_arn" {
+  description = "Optional regional ACM certificate for an HTTPS listener on port 443."
+  type        = string
+  default     = ""
+}
+
 variable "weight_blue" {
   description = "Percent of new users sent to blue (0-100); green gets the rest."
   type        = number

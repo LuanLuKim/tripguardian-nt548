@@ -49,6 +49,12 @@ output() {  # output <name>: a value from the state, '' when there is none
   tf output -raw "$1" 2>/dev/null || true
 }
 
+app_url() {
+  local origin
+  origin=$(output app_base_url)
+  printf '%s/' "${origin:-http://$(output alb_dns_name)}"
+}
+
 up() {
   local sha=${1:-} id state start
   start=$(date +%s)
@@ -68,12 +74,14 @@ up() {
     vars=(-var "image_tag_blue=$sha" -var "image_tag_green=$sha" -var weight_blue=100)
   else
     # keep what the state had (an aws.sh up on a live environment changes nothing)
-    local tb tg w
+    local tb tg w db dg
     tb=$(output image_tag_blue); tg=$(output image_tag_green); w=$(output weight_blue)
-    vars=(-var "image_tag_blue=$tb" -var "image_tag_green=$tg" -var "weight_blue=${w:-100}")
+    db=$(output data_release_blue); dg=$(output data_release_green)
+    vars=(-var "image_tag_blue=$tb" -var "image_tag_green=$tg" -var "weight_blue=${w:-100}"
+      -var "data_release_blue=${db:-r-a}" -var "data_release_green=${dg:-r-a}")
   fi
   tf apply -auto-approve -input=false -var "name_prefix=$NAME_PREFIX" -var "region=$REGION" "${vars[@]}" "${EXTRA[@]}" >&2
-  summary "up in $(( $(date +%s) - start ))s: http://$(output alb_dns_name)/ (blue=$(output image_tag_blue) green=$(output image_tag_green) weight_blue=$(output weight_blue))"
+  summary "up in $(( $(date +%s) - start ))s: $(app_url) (blue=$(output image_tag_blue) green=$(output image_tag_green) weight_blue=$(output weight_blue))"
 }
 
 down() {
@@ -99,7 +107,7 @@ status() {
     summary "envs/demo: down"
     return 0
   fi
-  summary "envs/demo: http://$(output alb_dns_name)/ blue=$(output image_tag_blue) green=$(output image_tag_green) weight_blue=$(output weight_blue)"
+  summary "envs/demo: $(app_url) blue=$(output image_tag_blue) green=$(output image_tag_green) weight_blue=$(output weight_blue)"
   for c in blue green; do
     asg=$(output "asg_name_$c")
     summary "  $c: $(aws_ autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" \

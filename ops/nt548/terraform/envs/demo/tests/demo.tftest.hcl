@@ -3,6 +3,11 @@
 # without an AWS account.
 
 mock_provider "aws" {
+  mock_resource "aws_apigatewayv2_api" {
+    defaults = {
+      api_endpoint = "https://demo.execute-api.us-east-1.amazonaws.com"
+    }
+  }
   mock_resource "aws_lb" {
     defaults = {
       arn        = "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/app/nt548-alb/1"
@@ -178,6 +183,33 @@ run "network_and_database_come_from_the_bootstrap" {
   }
 }
 
+run "lab_gateway_with_s3_data_and_no_model_credentials" {
+  command = apply
+
+  variables {
+    gateway_https      = true
+    demo_data_s3_uri   = "s3://demo-bucket/demo/releases/"
+    image_tag_blue     = "aaa1111"
+    image_tag_green    = "bbb2222"
+    data_release_blue  = "r-one"
+    data_release_green = "r-two"
+  }
+
+  assert {
+    condition = (
+      output.app_base_url == "https://demo.execute-api.us-east-1.amazonaws.com" &&
+      alltrue([for color in ["blue", "green"] : alltrue([
+        for setting in [
+          "LIVE_PARAMETER=''",
+          "SOURCE='s3://demo-bucket/demo/releases/'",
+          "export APP_BASE_URL='${output.app_base_url}'",
+        ] : strcontains(base64decode(module.app[color].user_data_base64), setting)
+      ])])
+    )
+    error_message = "Both groups must use the API Gateway origin and the S3 release without an LLM secret."
+  }
+}
+
 run "stub_needs_no_database" {
   command = plan
 
@@ -201,5 +233,40 @@ run "app_base_url_is_the_alb_unless_given" {
   assert {
     condition     = strcontains(base64decode(module.app["blue"].user_data_base64), "export APP_BASE_URL='http://nt548-alb-1.us-east-1.elb.amazonaws.com'")
     error_message = "by default the origin is the ALB address"
+  }
+}
+
+run "live_demo_uses_https_and_the_selected_release_on_both_colors" {
+  command = apply
+
+  variables {
+    certificate_arn        = "arn:aws:acm:us-east-1:111111111111:certificate/aaaa0000-bbbb-4444-aaaa-0123456789ab"
+    app_base_url           = "https://demo.example.org"
+    live_runtime_parameter = "/nt548/demo/runtime"
+    image_tag_blue         = "aaa1111"
+    image_tag_green        = "bbb2222"
+    data_release_blue      = "r-demo-blue"
+    data_release_green     = "r-demo-green"
+  }
+
+  assert {
+    condition = (
+      output.app_base_url == var.app_base_url &&
+      one(aws_vpc_security_group_ingress_rule.alb_https).from_port == 443 &&
+      one(aws_vpc_security_group_ingress_rule.alb_https).to_port == 443 &&
+      one(aws_vpc_security_group_ingress_rule.alb_https).security_group_id == data.aws_security_group.tier["alb"].id
+    )
+    error_message = "The HTTPS origin must be reachable through the ALB security group."
+  }
+
+  assert {
+    condition = alltrue([for color in ["blue", "green"] : alltrue([
+      for setting in [
+        "LIVE_PARAMETER='/nt548/demo/runtime'",
+        "export APP_BASE_URL='https://demo.example.org'",
+        "data_check.py \"/data/releases/r-demo-${color}\"",
+      ] : strcontains(base64decode(module.app[color].user_data_base64), setting)
+    ])])
+    error_message = "Both app groups must validate their own release and use the configured live runtime and HTTPS origin."
   }
 }

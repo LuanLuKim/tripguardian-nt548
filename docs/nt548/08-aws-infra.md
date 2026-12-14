@@ -272,7 +272,7 @@ terraform apply -var name_prefix=nt548-dl            # thêm -var real_harness=f
 |---|---|
 | `aws.sh up <sha>` | bật máy ops nếu đang dừng, `terraform init` vào bucket của bootstrap, apply `envs/demo` với hai màu cùng `<sha>`, blue nhận 100 %. Không có sha: giữ những gì state đang có; state trống thì chạy image giữ chỗ |
 | `aws.sh down` | `terraform destroy` toàn bộ `envs/demo`, rồi dừng máy ops. `KEEP_OPS=1` thì để máy ops chạy |
-| `aws.sh status` | máy ops, màu nào chạy sha nào, URL ALB, số máy mỗi màu |
+| `aws.sh status` | máy ops, màu nào chạy sha nào, URL ứng dụng, số máy mỗi màu |
 | `aws.sh init` | chỉ `terraform init` (workflow deploy cần bước này trước `deploy_aws.sh`) |
 
 Biến môi trường:
@@ -280,6 +280,35 @@ Biến môi trường:
 - `TF_ARGS`: thêm tham số cho apply / destroy, ví dụ `TF_ARGS="-var real_harness=false"`.
 
 Sha của image là commit trên `main` mà `nt548-images` đã build xong: `git rev-parse origin/main`.
+
+### Demo HTTPS với dữ liệu Đà Lạt và mô hình giả
+
+`gateway_https=true` dùng URL HTTPS của API Gateway làm `app_base_url`. Để trống `certificate_arn` và `app_base_url` khi dùng cách này. Chặng từ API Gateway tới ALB vẫn dùng HTTP. Chỉ dùng dữ liệu thử và tài khoản khách. Không đưa khóa LLM, mật khẩu thật hay dữ liệu cá nhân vào buổi demo.
+
+Khi bootstrap còn tồn tại, chạy từ gốc repo trong Bash với profile của đúng lab. Đặt `NAME_PREFIX` theo bootstrap cần sử dụng. Kiểm tra kết quả `status` trước khi bật hoặc tắt. Ví dụ dưới đây giả định bản dữ liệu đã qua `data_check` và có sẵn trên S3 riêng của lab.
+
+```bash
+export NAME_PREFIX=nt548-e2e AWS_REGION=us-east-1
+export TF_DATA_DIR="$PWD/ops/nt548/state/e2e/tf-demo"
+account=$(aws sts get-caller-identity --query Account --output text)
+release=$(tr -d '\r\n' < data/nt548-demo/releases/current)
+export TF_VAR_demo_data_s3_uri="s3://$NAME_PREFIX-tfstate-$account/demo/releases/"
+export TF_VAR_gateway_https=true TF_VAR_instance_type=t3.small TF_VAR_max_size=2
+export TF_VAR_data_release_blue="$release" TF_VAR_data_release_green="$release"
+bash ops/nt548/aws.sh status
+```
+
+Để bật lại đúng bản đã xuất lên GHCR, chạy `bash ops/nt548/aws.sh up f30244a3b6bfdb414263454e42df8de7335f86f0`. Mở đường dẫn `/app/login` tại URL mới, dùng thử với tư cách khách và tạo hành trình mới. Kiểm tra ID ở `/data/snapshot.json` và số địa điểm thực tế trong lịch. Hai màu đều giữ bản cũ để phục vụ hành trình đã ghim.
+
+Cuối buổi, trong cùng shell, chạy `bash ops/nt548/aws.sh down` rồi `bash ops/nt548/aws.sh status`. Lệnh này hạ môi trường demo và dừng máy ops. Bucket và ổ đĩa của bootstrap vẫn tồn tại. Nếu lab đã xóa tài nguyên, kiểm tra lại bootstrap, state và S3 theo hướng dẫn phía trên trước khi dùng `up`. Không dùng chung state với tiền tố khác.
+
+### Bản demo với corpus riêng và LLM thật
+
+- Đưa mỗi release bất biến vào một thư mục `r-<id>/` dưới cùng một prefix S3 riêng tư trong lab. Giữ nguyên `manifest.json`, `snapshot/`, `index/`, `projection/serving.json` và các artifact được kê trong manifest. Khi đổi release, giữ lại các bản mà journey còn ghim và kiểm bằng `data_check.py <release> --baseline <bản-đang-chạy>` trước khi upload.
+- Tạo một SSM SecureString riêng cho lab, ví dụ `/<prefix>/demo/runtime`, gồm bốn trường JSON `data_s3_uri`, `AGENT_BASE_URL` (HTTPS), `AGENT_MODEL` và `AGENT_API_KEY`. `data_s3_uri` trỏ đến prefix cha của các thư mục release. `LabInstanceProfile` cần quyền đọc tham số đã giải mã và đọc prefix S3. Tham số không dùng chung với production trên gpu156.
+- Đặt `TF_VAR_live_runtime_parameter` khi chạy tay, và `NT548_LIVE_RUNTIME_PARAMETER` trên GitHub Repository Variables nếu dùng workflow. Cả hai chỉ chứa **tên** tham số SSM. Lần dựng đầu truyền `TF_ARGS="-var data_release_blue=<id> -var data_release_green=<id>"` và chạy `aws.sh up <sha>`. Dùng SHA có image và các file cấu hình live trong cùng commit.
+- Để demo trên trình duyệt, đặt `TF_VAR_app_base_url` thành origin HTTPS riêng của lab. Nếu kết thúc TLS ở ALB, đặt `TF_VAR_certificate_arn` là ARN của chứng chỉ ACM đã cấp trong vùng của lab và trỏ DNS của origin đó tới ALB. Workflow đọc hai giá trị từ `NT548_LIVE_APP_BASE_URL` và `NT548_LIVE_CERTIFICATE_ARN`. ALB dùng cùng quy tắc chia traffic trên cổng 443 khi có chứng chỉ.
+- Mỗi EC2 tải corpus riêng ở lúc khởi động, kiểm release đã chọn và gắn projection tương ứng cho web. Harness lấy cấu hình model từ SSM. ALB kiểm `/api/auth/options`; `aws.sh up` in origin để mở demo.
 
 ### Bơm lỗi vào một màu
 

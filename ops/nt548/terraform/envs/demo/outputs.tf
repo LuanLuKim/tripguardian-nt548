@@ -6,8 +6,13 @@ output "vpc_id" {
 # ---------- contract with the deploy workflow (design §7.1) ----------
 
 output "alb_dns_name" {
-  description = "The app is http://<alb_dns_name>/."
+  description = "AWS DNS name for the app's public ALB."
   value       = module.alb.alb_dns_name
+}
+
+output "app_base_url" {
+  description = "The public origin used by browsers and the harness."
+  value       = local.app_base_url
 }
 
 output "target_group_arn_blue" {

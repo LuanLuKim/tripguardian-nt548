@@ -105,3 +105,27 @@ variable "app_base_url" {
   type        = string
   default     = ""
 }
+
+variable "live_runtime_parameter" {
+  description = "Name of the SSM SecureString for the lab's real-model runtime. Empty uses the synthetic stack."
+  type        = string
+  default     = ""
+}
+
+variable "certificate_arn" {
+  description = "Regional ACM certificate for the public app origin. Empty uses an HTTP ALB listener."
+  type        = string
+  default     = ""
+}
+
+variable "gateway_https" {
+  description = "Use an API Gateway HTTPS origin for short lab runs without a DNS name or ACM certificate."
+  type        = bool
+  default     = false
+}
+
+variable "demo_data_s3_uri" {
+  description = "Optional private S3 releases prefix for the lab LLM simulator. Real model deployments use SSM instead."
+  type        = string
+  default     = ""
+}

@@ -66,6 +66,10 @@ def test_everything_allowed_exits_0_and_cleans_up(fake):
     assert "0 of " in table and "**denied**" not in table
     assert "| EC2: run t3.small with LabInstanceProfile | ok (dry run) |" in table
     calls = fake["log"].read_text()
+    detector = next(line for line in calls.splitlines() if "delete-anomaly-detector" in line)
+    dimension = detector.split("Name=Probe,Value=")[1].split()[0]
+    assert dimension.startswith("nt548-r2-")
+    assert f'"Name":"Probe","Value":"{dimension}"' in calls
     for cleanup in ("delete-vpc --vpc-id vpc-new", "delete-load-balancer", "delete-target-group", "delete-auto-scaling-group",
                     "delete-launch-template", "delete-dashboards", "delete-alarms", "delete-topic", "delete-log-group",
                     "delete-bucket", "delete-parameter"):
@@ -81,6 +85,12 @@ def test_denied_action_is_marked_and_exit_1(fake):
     assert "2 of " in table
     calls = fake["log"].read_text()
     assert "delete-topic" not in calls and "delete-dashboards" not in calls  # nothing was created
+
+
+def test_detector_cleanup_failure_is_reported(fake):
+    r = run(fake, deny="delete-anomaly-detector")
+    assert r.returncode == 1
+    assert "delete anomaly detector | **denied**" in fake["out"].read_text()
 
 
 def test_denied_asg_skips_its_policy_but_still_deletes_the_template(fake):

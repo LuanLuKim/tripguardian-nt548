@@ -111,10 +111,14 @@ if probe "CloudWatch: put / delete alarm" aws_ cloudwatch put-metric-alarm --ala
   --comparison-operator GreaterThanThreshold; then
   aws_ cloudwatch delete-alarms --alarm-names "$TAG" >/dev/null 2>&1
 fi
+# Deleting an alarm leaves its detector behind. Scope the model to this run so cleanup cannot touch a shared model.
+METRICS='[{"Id":"m1","ReturnData":true,"MetricStat":{"Metric":{"Namespace":"AWS/ApplicationELB","MetricName":"RequestCount","Dimensions":[{"Name":"Probe","Value":"'"$TAG"'"}]},"Period":60,"Stat":"Sum"}},{"Id":"band","Expression":"ANOMALY_DETECTION_BAND(m1, 2)","ReturnData":true}]'
 if probe "CloudWatch: anomaly detection alarm" aws_ cloudwatch put-metric-alarm --alarm-name "$TAG-ad" \
   --evaluation-periods 1 --comparison-operator GreaterThanUpperThreshold --threshold-metric-id band \
-  --metrics '[{"Id":"m1","ReturnData":true,"MetricStat":{"Metric":{"Namespace":"AWS/ApplicationELB","MetricName":"RequestCount"},"Period":60,"Stat":"Sum"}},{"Id":"band","Expression":"ANOMALY_DETECTION_BAND(m1, 2)","ReturnData":true}]'; then
-  aws_ cloudwatch delete-alarms --alarm-names "$TAG-ad" >/dev/null 2>&1
+  --metrics "$METRICS"; then
+  probe "CloudWatch: delete anomaly alarm" aws_ cloudwatch delete-alarms --alarm-names "$TAG-ad"
+  probe "CloudWatch: delete anomaly detector" aws_ cloudwatch delete-anomaly-detector \
+    --namespace AWS/ApplicationELB --metric-name RequestCount --stat Sum --dimensions "Name=Probe,Value=$TAG"
 fi
 if probe "SNS: create / delete topic" aws_ sns create-topic --name "$TAG"; then
   aws_ sns delete-topic --topic-arn "arn:aws:sns:$REGION:$ACCOUNT:$TAG" >/dev/null 2>&1

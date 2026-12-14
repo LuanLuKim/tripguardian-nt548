@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NT548 · Bảng theo dõi vận hành</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#14243b;font:15px/1.5 "Segoe UI",Arial,sans-serif;--dim:#50637b;--teal:#00786e;--edge:#dce3ec;--ink:#102039;--red:#b6412b;--blue:#325fcb}
+button,a,select{font:inherit;cursor:pointer}button,select{border:1px solid var(--edge);border-radius:8px;color:inherit;background:white;padding:8px 12px;font-weight:600}button:hover,select:hover{border-color:#659caa}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #1fa8dc;outline-offset:2px}a{color:var(--teal);font-weight:600}header{background:var(--ink);color:white}header>div,main{max-width:1350px;margin:auto;padding:0 4%}header>div,nav,.row,.head,.brand,.btns,.key,.line{display:flex;align-items:center;gap:12px}.brand{font-size:18px;font-weight:650;letter-spacing:-.35px}.brand svg{width:33px;height:33px}nav{gap:5px;margin-left:4%}nav button{padding:21px 16px;border:0;border-radius:0;background:none;color:#bbc9dc;font-size:15px;border-bottom:3px solid transparent}nav button[aria-pressed=true]{border-color:#50e5c9;color:#fff;background:#ffffff0d}nav button:hover{color:white}header small{margin-left:auto;color:#bacbde;font-size:13px}
+main{padding-top:25px;padding-bottom:40px}.row,.head,.line{justify-content:space-between;flex-wrap:wrap}.head{margin-bottom:19px}.head p{margin-top:4px}h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:-.9px;line-height:1.25}h2{font-size:18px;letter-spacing:-.25px}h3{font-size:16px}.muted,p{color:var(--dim)}.caption,small{font-size:13px;color:var(--dim)}.chip{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:4px 9px;background:#e4edff;color:#244eae;font-size:13px;font-weight:600}.ok{color:var(--teal);background:#daf5ee}.warn{color:var(--red);background:#ffebe3}.quiet{background:#edf1f7;color:#536680}.stats,.grid,.checks{display:grid;gap:16px}.stats{grid-template-columns:repeat(4,1fr);margin-bottom:16px}.grid{grid-template-columns:minmax(0,1.85fr) minmax(305px,1fr);align-items:stretch}.panel,.stat,details{border-radius:14px;border:1px solid var(--edge);background:white;box-shadow:0 2px 4px #182d4904;min-width:0}.stat{padding:14px 19px}.stat b{display:block;font-size:28px;line-height:1.3;margin:3px 0;letter-spacing:-.6px;font-variant-numeric:tabular-nums}.stat span{color:var(--dim);font-size:14px;font-weight:600}.panel{padding:20px 22px}.panel p{margin:9px 0 14px}.tag{color:var(--teal);font-size:12px;letter-spacing:1.2px;text-transform:uppercase;font-weight:700}.btns{flex-wrap:wrap;gap:7px;margin-bottom:17px}.btns button{font-size:14px}.btns button[aria-pressed=true],.primary{background:#0b665f;border-color:#0b665f;color:white}.btns .play{margin-left:auto}.key{flex-wrap:wrap;font-size:13px;color:var(--dim);gap:18px}.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.chart{position:relative;margin:12px 0 5px;min-height:210px}.chart svg{display:block;width:100%;height:auto;min-height:210px;overflow:visible}.tip{display:none;position:absolute;background:var(--ink);color:white;padding:7px 10px;border-radius:6px;font-size:13px;pointer-events:none;top:20px;z-index:3}svg text{font:13px "Segoe UI",Arial;fill:#556a83}.line{border-top:1px solid #e8edf3;padding:10px 0;font-size:14px}.line:last-child{padding-bottom:0}.line strong{font-variant-numeric:tabular-nums}.callout{background:#ecf7f5;border-radius:10px;padding:13px 15px;color:#164f50;font-size:14px}.callout strong{display:block;margin-bottom:4px;color:#006861}.analysis h2{margin:7px 0 9px;font-size:20px}.analysis p{font-size:15px}.codes{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:15px}.codes button{font-size:13px;padding:3px 8px;color:#31599d;background:#f2f6ff}.analysis small{display:block;margin-top:14px}details{margin-top:16px;padding:14px 20px}summary{cursor:pointer;font-weight:600}.proof{overflow-wrap:anywhere;padding:11px 0;border-top:1px solid var(--edge);font-size:14px}.proof:first-of-type{margin-top:12px}.proof:target,.highlight{background:#fff6dd}.checks{margin-top:14px;grid-template-columns:repeat(7,1fr);gap:8px}.check{padding:12px 10px;background:#f3f7fa;border-radius:9px;font-size:13px}.check b{display:block;margin-bottom:6px}.code{font:13px/1.5 Consolas,monospace;overflow-wrap:anywhere}.foot{display:flex;justify-content:space-between;gap:12px;padding:16px 1px;color:var(--dim);font-size:13px}.spaced{margin-top:16px}.bar{cursor:pointer}.bar:hover rect{opacity:.85}.history{padding:10px 0;border-bottom:1px solid var(--edge);display:flex;align-items:center;gap:12px;font-size:14px}.history time{color:var(--dim);font-variant-numeric:tabular-nums}.history:last-of-type{border-bottom:0}.modes{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px}#runner{display:none;margin:0 0 15px}#runner small{margin-left:8px}
+@media(max-width:960px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.checks{grid-template-columns:repeat(4,1fr)}header small{display:none}.panel{padding:17px}.stat{padding:11px 14px}.stats,.grid{gap:10px}}
+@media(max-width:620px){header>div{flex-wrap:wrap;padding-top:12px;gap:3px}nav{margin:0}nav button{padding:12px 13px}.head{align-items:flex-start}h1{font-size:24px}.btns .play{margin-left:0}.checks{grid-template-columns:repeat(2,1fr)}.stat b{font-size:23px}.stat span,.stat small{font-size:12px}.foot{flex-direction:column}.chart{overflow-x:auto;min-height:180px}.chart svg{min-width:530px;height:203px}.panel{padding:15px}.brand{width:100%}}
+@media print{header{background:white;color:#12223a}nav,.btns,#runner,.foot{display:none!important}.grid{grid-template-columns:1fr}.panel,.stats,details{break-inside:avoid}}
+@media(max-width:680px){nav{max-width:100%;gap:0;flex-wrap:wrap}nav button{font-size:13px;padding:10px 8px}header>div{flex-wrap:wrap}.row>*{min-width:0;overflow-wrap:anywhere}}
+</style>
+<header><div>
+<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#51e2c6"/><path d="M5 17h5l4-9 5 16 3-7h5" fill="none" stroke="#11243b" stroke-width="2.5" stroke-linejoin="round"/></svg>TripGuardian</div>
+<nav aria-label="Nội dung"><button data-tab="aiops">AIOps</button><button data-tab="dataops">DataOps</button><button data-tab="aws">AWS CloudWatch</button></nav>
+<small>NT548 &nbsp; / &nbsp; Nhóm 8</small></div></header>
+<main>
+<div id="runner"><button id="run" class="primary">Chạy lại kiểm thử</button><small id="state"></small></div>
+<div id="body"></div>
+<div class="foot"><span id="stamp"></span><span>NT548 · TripGuardian · Nhóm 8</span></div></main>
+<script id="payload" type="application/json">__NT548_DATA__</script>
+<script>
+'use strict';
+const D=JSON.parse(document.getElementById('payload').textContent), el=id=>document.getElementById(id);
+const fmt=x=>x==null?'—':x.toLocaleString('vi-VN',{maximumFractionDigits:3});
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const chip=(t,k='')=>'<span class="chip '+k+'">'+t+'</span>';
+const stat=(label,v,hue='',sub='')=>'<div class="stat"><span>'+label+'</span><b style="color:'+hue+'">'+v+'</b><small>'+sub+'</small></div>';
+const head=(title,note,kind)=>'<div class="head"><div><h1>'+title+'</h1><p>'+note+'</p></div>'+kind+'</div>';
+const row=(a,b)=>'<div class="line"><span>'+a+'</span><strong>'+b+'</strong></div>';
+const legend=(a,c)=>'<span><i style="background:'+c+'"></i>'+a+'</span>';
+const blue='#3464d5',green='#008477',red='#cf5132',dark='#152a48';
+const options=(items,active,attr)=>Object.entries(items).map(([key,val])=>'<button data-'+attr+'="'+key+'" aria-pressed="'+(String(active)===key)+'">'+val+'</button>').join('');
+const clock=(mins)=>[Math.floor(mins/60)%24,mins%60].map(x=>String(x).padStart(2,'0')).join(':');
+const svg=content=>'<svg viewBox="0 0 680 254" role="img" aria-label="Biểu đồ cho lựa chọn hiện tại">'+content+'</svg>';
+const txt=(x,y,t,align='middle',fill='')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+align+'" style="fill:'+fill+'">'+t+'</text>';
+const rect=(x,y,w,h,c,rad=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rad+'" fill="'+c+'"/>';
+function chart(list,label,at=null,end=Infinity){
+ const n=list[0][1].length,all=list.flatMap(s=>s[1]).filter(x=>x!=null);
+ if(!all.length){el('plot').innerHTML='<p>CloudWatch không trả về mẫu nào trong khoảng này. Chưa đủ dữ liệu để kết luận.</p>';return}
+ const max=Math.max(...all),m=max>10?Math.ceil(max/4)*4:max>0?max:1,x=i=>57+i*604/(n-1),y=v=>211-175*v/m;
+ let s='';
+ for(let i=0;i<=4;i++){const v=m*i/4;s+=rect(57,y(v),604,1,'#e3eaf1')+txt(48,y(v)+5,fmt(v),'end')}
+ const ticks=Math.min(4,n-1);
+ for(let i=0;i<=ticks;i++){let j=Math.round(i*(n-1)/ticks);s+=txt(x(j),238,label(j))}
+ if(at!==null&&end>=at){s+=rect(x(at),24,661-x(at),187,'#fff2eb')+rect(x(at),24,1.5,187,red)+txt(x(at)+6,16,'Báo động '+label(at),'start',red)}
+ list.forEach(([title,values,color],k)=>{
+ let d='',prev=false;
+ values.forEach((v,i)=>{if(v==null||i>end){prev=false;return}d+=(prev?'L':'M')+x(i)+' '+y(v)+' ';if(!prev||!values[i+1]||list.length>1)s+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="1.85" fill="'+color+'"/>';prev=true});
+ s+='<path d="'+d+'" stroke-width="2.2" fill="none" stroke="'+color+'" stroke-linejoin="round" '+(k?'stroke-dasharray="5 4"':'')+'/>'});
+ const node=el('plot');node.innerHTML=svg(s)+'<div id="tip" class="tip"></div>';
+ const surface=node.querySelector('svg'),tip=el('tip');
+ surface.onpointermove=e=>{let pos=(e.clientX-surface.getBoundingClientRect().left)/surface.clientWidth;
+ const i=Math.min(end,n-1,Math.max(0,Math.round((pos*680-57)*(n-1)/604)));
+ tip.innerHTML=label(i)+'<br>'+list.map(([title,v])=>title+' · '+fmt(v[i])).join('<br>');tip.style.display='block';tip.style.left=Math.max(0,Math.min(pos*surface.clientWidth,node.clientWidth-tip.offsetWidth-10))+'px'};
+ surface.onpointerleave=()=>tip.style.display='none';
+}
+let tab='aiops',sample='deploy_500',step=1,metric='RequestCount',timer=null;
+const cases={deploy_500:'Lỗi sau deploy',llm_slow:'Model phản hồi chậm',llm_errors:'Model trả lỗi',traffic:'Lưu lượng tăng'};
+const notes={
+ deploy_500:['Lỗi 5xx / phút','Kiểm tra bản deploy gần nhất','Bản triển khai hoàn tất 7 phút trước cảnh báo. Mẫu lỗi mới xuất hiện ở POST /api/plan. Thời điểm trùng nhau là một manh mối, chưa đủ để kết luận nguyên nhân.','So sánh tỷ lệ lỗi của hai màu. Nếu lỗi tập trung ở bản mới, cân nhắc chuyển lưu lượng về bản cũ.'],
+ llm_slow:['Độ trễ p95 (giây)','Lời gọi tới model chậm hơn','Trace cho thấy trung vị thời gian gọi model tăng từ 0,8 lên 2,6 giây. Log timeout tăng trong cùng cửa sổ. Không có deploy sát thời điểm này.','Kiểm tra độ trễ từng dịch vụ phía sau Model Gateway trước khi quyết định rollback.'],
+ llm_errors:['Lỗi 5xx / phút','Lỗi nằm ở bước gọi model','Trace ghi nhận 20 lời gọi model thất bại. Chỉ nhìn số lỗi 5xx sẽ chưa phân biệt được lỗi ứng dụng với lỗi dịch vụ phía sau.','Đối chiếu tỷ lệ lỗi của từng model tại gateway với trace của các yêu cầu bị lỗi.'],
+ traffic:['Yêu cầu / phút','Nhu cầu tăng đột biến','Số yêu cầu tăng trong khi không có lần phát hành gần sự cố. Cần kiểm tra khả năng đáp ứng của nhóm máy.','Kiểm tra lịch sử Auto Scaling, số máy đang phục vụ và độ trễ trước khi tăng công suất.']
+};
+function ai(){
+ const c=D.cases[sample],n=notes[sample],h=c.hypotheses[0],label=i=>clock(360+i),times={static:'Ngưỡng tĩnh',ewma:'EWMA',iforest:'Isolation Forest'};
+ el('body').innerHTML=head('Phân tích sự cố','Chọn một tình huống để đối chiếu tín hiệu, giả thuyết và cách xử lý.',chip('Mô phỏng · 240 mẫu / 4 giờ'))+
+ '<div class="btns">'+options(cases,sample,'case')+'<button class="play" id="play">▷ &nbsp;Phát lại biểu đồ</button></div>'+
+ '<div class="stats">'+stat('Trước cảnh báo',fmt(c.before),dark,'Trung vị · '+n[0].toLowerCase())+stat('Sau cảnh báo',fmt(c.after),red,c.before?'Tăng lên '+fmt(Math.round(c.after/c.before*10)/10)+' lần':'Mốc ban đầu bằng 0')+stat('Phát hiện sau',fmt(c.at-180)+' phút',green,'Sự cố bắt đầu lúc 09:00 UTC')+stat('Bộ phát hiện báo động',Object.keys(times).filter(k=>c.hits[k]!=null).length+' / 3',dark,'So sánh trên cùng chuỗi')+'</div>'+
+ '<div class="grid"><section class="panel"><div class="row"><h2>'+n[0]+'</h2><small id="progress">1 mẫu / phút · UTC</small></div><div class="chart" id="plot"></div>'+
+ '<div class="key">'+Object.keys(times).map(k=>legend(times[k]+' · '+(c.hits[k]==null?'Không báo':label(c.hits[k])),c.hits[k]==null?'#99a5b4':green)).join('')+'</div><p class="caption">Hệ thống báo động khi EWMA hoặc Isolation Forest đánh dấu bất thường trong hai mẫu liên tiếp. Ngưỡng tĩnh dùng để đối chiếu.</p></section>'+
+ '<section class="panel analysis"><div class="row"><span class="tag">Giải thích AIOps</span>'+chip('Độ tin cậy '+({high:'cao',medium:'vừa',low:'thấp'}[h.confidence]),'quiet')+'</div><h2>'+n[1]+'</h2><p>'+n[2]+'</p><div class="codes">'+h.evidence.map(id=>'<button data-proof="'+id+'">Xem '+id+' ↗</button>').join('')+'</div><div class="callout"><strong>Đề xuất xử lý</strong>'+n[3]+'</div><small>Phân tích bằng mô hình thống kê, ML và luật. Lời giải thích tiếng Việt được soạn cho từng ca. Không gọi LLM hay tự thực thi lệnh.</small></section></div>'+
+ '<details id="proofs"><summary>Bằng chứng và kết luận gốc · '+c.evidence.length+' mục</summary>'+c.evidence.map(e=>'<div class="proof" id="'+e.id+'"><b>'+e.id+' · '+e.kind+'</b><br>'+esc(e.text)+'</div>').join('')+c.hypotheses.map(o=>'<div class="proof"><b>Giả thuyết · '+o.evidence.join(', ')+'</b><br>'+esc(o.text)+'</div>').join('')+'</details>';
+ const draw=i=>chart([[n[0],c.values,blue]],label,c.at,i);
+ draw(239);
+ el('play').onclick=()=>{
+ if(timer){clearInterval(timer);timer=null;draw(239);el('play').textContent='▷  Phát lại biểu đồ';el('progress').textContent='1 mẫu / phút · UTC';return}
+ let i=110;el('play').textContent='Xem toàn bộ';draw(i);
+ timer=setInterval(()=>{i+=1;draw(i);el('progress').textContent=label(i)+' UTC · '+(i>=c.at?'Đã cảnh báo':i>=180?'Bắt đầu sự cố':'Bình thường');if(i>=239){clearInterval(timer);timer=null;el('play').textContent='▷  Phát lại biểu đồ'}},60)};
+}
+const steps=['Bản gốc A','Mất dữ liệu','Thiếu tọa độ','Phát hành B','Rollback A'],checkNames={manifest:'Manifest',hashes:'SHA-256',release:'Release',schema:'Trường bắt buộc',coords:'Tọa độ',index:'Chỉ mục',drop:'Mức giảm'};
+function data(){
+ const r=D.data[step],checks=r.checks,fail=checks.find(c=>c.status==='fail'),prev=D.data[Math.max(0,step-1)],drop=Math.max(0,(prev.active-r.candidate)/prev.active*100);
+ const titles=['Thiết lập mốc so sánh','Mất quá nhiều địa điểm','Thiếu kinh độ và vĩ độ','Bản mới vượt qua kiểm tra','Đã quay về đúng bản A'];
+ const desc=['Lần đầu phát hành chưa có bản trước để tính mức giảm. Sáu kiểm tra còn lại phải đạt.','Bản đề xuất làm mất '+(prev.active-r.candidate)+' địa điểm, giảm '+fmt(drop)+'%. Ngưỡng cho phép là 10%. Dữ liệu đang phục vụ vẫn giữ nguyên.','Địa điểm nt548-0001 thiếu hai trường bắt buộc. Dù tổng số điểm tăng, hệ thống vẫn từ chối bản này.','Bản B có đủ các trường bắt buộc và dữ liệu hợp lệ. Sau khi đổi phiên bản, hệ thống đọc lại được 41 địa điểm.','Nhóm chủ động chọn lại A. Mức giảm '+fmt(drop)+'% nằm trong giới hạn 10%. Mã release sau khi khôi phục trùng với mã ban đầu.'];
+ const color=r.blocked?red:green;
+ el('body').innerHTML=head('Kiểm soát phát hành dữ liệu','Chọn từng bước để xem bản đề xuất có được đưa vào phục vụ hay không.',chip('Kiểm thử cục bộ · Dữ liệu mẫu'))+
+ '<div class="btns">'+options(steps.map((t,i)=>(i+1)+'. '+t),step,'step')+'<button class="play" id="next">'+(step<4?'Bước tiếp theo →':'↺ Về bước đầu')+'</button></div>'+
+ '<div class="stats">'+stat('Bản đề xuất',r.candidate,dark,r.alias)+stat('Đang phục vụ',r.active,green,'Đọc lại sau kiểm tra')+stat('Số kiểm tra đạt',checks.filter(c=>c.status==='pass').length+' / '+checks.length,dark,checks.filter(c=>c.status==='fail').length+' lỗi · '+checks.filter(c=>c.status==='skip').length+' bỏ qua')+stat('Quyết định',r.blocked?'Đã chặn':step===4?'Đã khôi phục':'Đã áp dụng',color,'Bước '+(step+1)+' / 5')+'</div>'+
+ '<div class="grid"><section class="panel"><h2>Số địa điểm qua 5 bước</h2><div class="chart" id="plot"></div><div class="key">'+legend('Đề xuất hợp lệ',blue)+legend('Đề xuất bị chặn',red)+legend('Thực tế phục vụ',green)+'</div></section>'+
+ '<section class="panel analysis"><span class="tag">Kết quả DataOps · Bước '+(step+1)+'</span><h2>'+titles[step]+'</h2><p>'+desc[step]+'</p><div class="callout"><strong>Release đang phục vụ</strong><span class="code">'+esc(r.release)+'</span></div><small>'+(fail?'Lỗi · '+esc(fail.detail):'Đã xác minh phiên bản qua releases/current và đọc lại snapshot.')+'</small></section></div>'+
+ '<section class="panel spaced"><div class="row"><h2>Chi tiết kiểm tra</h2><small>data_check.py · '+r.alias+'</small></div><div class="checks">'+checks.map(c=>'<div class="check"><b>'+checkNames[c.check]+'</b>'+chip(({pass:'Đạt',fail:'Lỗi',skip:'Bỏ qua'})[c.status],({pass:'ok',fail:'warn',skip:'quiet'})[c.status])+'</div>').join('')+'</div></section>';
+ let s='';
+ for(let v=0;v<=50;v+=10)s+=rect(33,210-v*3.65,637,1,'#e4eaf0')+txt(23,215-v*3.65,v,'end');
+ D.data.forEach((a,i)=>{const x=97+126*i;s+='<g class="bar" data-step="'+i+'">'+rect(x-58,10,116,240,i===step?'#e5effe99':'transparent',8);
+ [a.candidate,a.active].forEach((v,k)=>{const h=v*3.65,p=x-36+39*k,c=k?green:a.blocked?red:blue;s+=rect(p,210-h,33,h,c,4)+txt(p+16,202-h,v,'middle',c)});
+ s+=txt(x,234,steps[i],'middle',i===step?blue:dark)+'</g>'});
+ el('plot').innerHTML=svg(s);el('next').onclick=()=>{step=(step+1)%5;render()};
+}
+function cloud(){
+ const a=D.aws;
+ if(!a){el('body').innerHTML=head('AWS CloudWatch','Chưa có số liệu lưu trên máy này. Chạy ops_dashboard.py --aws khi lab đang mở.','');return}
+ const metrics={RequestCount:'Yêu cầu / phút',TargetResponseTime:'Độ trễ p95 (giây)',HealthyHostCount:'Máy khỏe mạnh',CPUUtilization:'CPU (%)',HTTPCode_Target_5XX_Count:'Lỗi 5xx / phút'};
+ const results=Object.values(a.alarms),db=['DbCheckFailures','DbBackupAgeHours'],valid=v=>v!=null;
+ const sampled=db.filter(k=>a.samples[k]?.[k]?.some(valid)).length;
+ const series=a.samples[metric],first=a.start.slice(11,16).split(':').map(Number);
+ el('body').innerHTML=head('Giám sát AWS','nt548-e2e · us-east-1 · '+a.start+' – '+a.end.slice(11)+' (UTC+7)',chip('Ảnh chụp số liệu AWS','ok'))+
+ '<div class="btns">'+options(metrics,metric,'metric')+'</div>'+
+ '<div class="stats">'+stat('Cảnh báo ở trạng thái OK',results.filter(v=>v==='OK').length+' / '+results.length,green,'Lúc thu thập')+stat('Đang báo động',results.filter(v=>v==='ALARM').length,red,'Trạng thái ALARM')+stat('Thiếu dữ liệu',results.filter(v=>v==='INSUFFICIENT_DATA').length,dark,'Trạng thái INSUFFICIENT_DATA')+stat('Metric DB có mẫu',sampled+' / 2',sampled===2?green:red,'Lỗi kiểm tra và tuổi backup')+'</div>'+
+ '<div class="grid"><section class="panel"><div class="row"><h2>'+metrics[metric]+'</h2><span class="chip quiet">3 giờ</span></div><div class="chart" id="plot"></div><div class="key">'+legend('Blue · '+series.blue.filter(valid).length+' mẫu',blue)+legend('Green · '+series.green.filter(valid).length+' mẫu',green)+'</div><p class="caption">Khoảng trống là thời điểm thiếu mẫu. Đường nét đứt của Green có thể trùng với Blue. Đây là số liệu đã lưu, không tự cập nhật.</p></section>'+
+ '<section class="panel analysis"><span class="tag">Lịch sử cảnh báo Blue</span><h2>UnHealthyHostCount</h2>'+a.history.map(e=>'<div class="history"><time>'+esc(e.time.slice(11))+'</time>'+chip(e.state.endsWith('to OK')?'Về OK':e.state.endsWith('to ALARM')?'Báo động':'Chuyển trạng thái',e.state.endsWith('to OK')?'ok':'warn')+'</div>').join('')+
+ '<small>Lịch sử này độc lập với bài thử 5xx. Trạng thái trở về OK chưa cho biết điều gì đã khắc phục sự cố.</small></section></div>'+
+ '<section class="panel spaced"><div class="row"><h2>PostgreSQL · NT548/DB</h2><a href="https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards/dashboard/nt548-e2e" target="_blank" rel="noopener noreferrer">Mở CloudWatch ↗</a></div>'+
+ db.map((k,i)=>{let v=a.samples[k]?.[k]?.filter(valid).at(-1);return row(i?'Tuổi bản sao lưu · DbBackupAgeHours':'Lỗi kiểm tra · DbCheckFailures',v==null?chip('Chưa có mẫu','quiet'):fmt(v)+(i?' giờ':''))}).join('')+
+ '<small>Alarm có thể ở trạng thái OK khi thiếu dữ liệu. Cần kiểm tra bản sao lưu và diễn tập khôi phục để xác nhận khả năng phục hồi.</small></section>'+
+ '<details><summary>Danh sách '+results.length+' alarm</summary>'+Object.entries(a.alarms).map(([k,v])=>row(esc(k),chip(esc(v),v==='OK'?'ok':'warn'))).join('')+'</details>';
+ chart([['Blue',series.blue,blue],['Green',series.green,green]],i=>clock(first[0]*60+first[1]+i));
+}
+function render(){
+ clearInterval(timer);timer=null;
+ document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+ ({aiops:ai,dataops:data,aws:cloud,database:window.drawDatabase})[tab]();
+ if(tab!=='database')el('stamp').textContent=tab==='aws'?'Nguồn · AWS CloudWatch GetMetricData và Alarm History':'Lần chạy kiểm thử · '+D.tested+' (UTC+7)';
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-tab],[data-step],[data-case],[data-metric],[data-proof]');if(!b)return;
+ const t=b.dataset;
+ if(t.proof){el('proofs').open=true;document.querySelectorAll('.proof').forEach(p=>p.classList.toggle('highlight',p.id===t.proof));el(t.proof).scrollIntoView({block:'center'});return}
+ if(t.tab){tab=t.tab;history.replaceState(null,'','#'+tab)}
+ if(t.step!==undefined)step=+t.step;
+ if(t.case)sample=t.case;
+ if(t.metric)metric=t.metric;
+ render();
+});
+if(['aiops','dataops','aws'].includes(location.hash.slice(1)))tab=location.hash.slice(1);
+render();
+</script></html>

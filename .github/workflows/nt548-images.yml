@@ -9,14 +9,29 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: nt548-images-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  ci:
+    uses: ./.github/workflows/nt548-ci.yml
+
+  bluegreen:
+    needs: [test, ci]
+    uses: ./.github/workflows/nt548-bluegreen.yml
+    with:
+      rehearsal_only: true
+
   build:
+    needs: bluegreen
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -44,6 +59,6 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           tags: |
             ghcr.io/luanlukim/tripguardian-nt548/${{ matrix.image }}:${{ github.sha }}
-            ghcr.io/luanlukim/tripguardian-nt548/${{ matrix.image }}:main
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('ghcr.io/luanlukim/tripguardian-nt548/{0}:main', matrix.image) || '' }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}

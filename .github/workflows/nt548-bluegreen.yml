@@ -8,16 +8,18 @@ name: nt548-bluegreen
 on:
   pull_request:
     paths: ["ops/nt548/**", ".github/workflows/nt548-bluegreen.yml"]
-  push:
-    branches: [main]
-    paths: ["ops/nt548/**", ".github/workflows/nt548-bluegreen.yml"]
+  workflow_call:
+    inputs:
+      rehearsal_only:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nt548-bluegreen-${{ github.ref }}
+  group: nt548-bluegreen-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,6 +50,7 @@ jobs:
           bash ops/nt548/deploy.sh down || true
 
   scale:
+    if: ${{ !inputs.rehearsal_only }}
     # #3 scale numbers: k6 journey against 1 and 2 replicas of one color on one runner (job summary).
     runs-on: ubuntu-latest
     timeout-minutes: 30

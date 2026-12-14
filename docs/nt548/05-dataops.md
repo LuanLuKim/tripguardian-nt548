@@ -51,6 +51,19 @@ Harness không ghi vào `DATA_DIR` khi phục vụ API đọc, nên mount `:ro` 
 
 Mỗi thư mục alias là một `DATA_DIR` (`releases/<id>/` + `releases/current`). Input có tính tất định (cùng seed → cùng sha256). Release id và timestamp thì không, vì `rebuild` đóng dấu mới như với release thật. Thư mục sinh ra nằm trong `.gitignore`.
 
+## Nhập POI Đà Lạt cho demo riêng
+
+Trong môi trường Python của dự án, chọn một trong hai lệnh. `--source` trỏ tới thư mục chứa `destinations/`. Dùng `--out` riêng vì công cụ cập nhật `releases/current` trong đó sau khi `corpus.releases.validate` đạt.
+
+```sh
+PYTHONPATH=src python ops/nt548/sample-data/import_bundle.py --source data --out data/nt548-demo
+PYTHONPATH=src python ops/nt548/sample-data/import_bundle.py --source data --format yaml --out data/nt548-demo
+```
+
+Mặc định đọc `destinations/pois.json`. Chọn `--format yaml` để đọc trực tiếp `destinations/pois.yaml` theo định dạng nhóm 44. Cả hai dùng danh sách `pois`, kiểm ID, tọa độ, URL nguồn, giấy phép và ngày đối chiếu. Trường thuộc `official_fields` cần giá trị, `official_url` và `official_checked_at`. Giờ chưa biết để trống, giá vé chỉ lấy từ nguồn chính thức. Manifest ghi đường dẫn và SHA-256 của đúng tệp đã chọn.
+
+Chạy `PYTHONPATH=src python ops/nt548/data_check.py data/nt548-demo` trước khi dùng bản demo. Pipeline CI dùng dữ liệu tổng hợp riêng.
+
 ## Kiểm release (#10)
 
 `python ops/nt548/data_check.py <release | DATA_DIR> [--baseline <release đang chạy>] [--json]`, ngưỡng ở `ops/nt548/data_check.yaml`. Exit 0 = qua, 1 = chặn, 2 = sai tham số. Một kiểm đỏ thì các kiểm phụ thuộc phía sau báo `skip`, nên mỗi release hỏng chỉ ra một lý do rõ ràng.

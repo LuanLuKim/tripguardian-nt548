@@ -1,0 +1,87 @@
+#!/bin/bash
+# Bootstrap one color of the real-model NT548 stack on Amazon Linux 2023.
+# Container logs go to CloudWatch Logs group '${log_group}' when it is set (#26), one stream per container.
+# Log of this script: /var/log/nt548-app.log
+set -euo pipefail
+exec > >(tee -a /var/log/nt548-app.log) 2>&1
+echo "nt548 app ${color}: image_tag='${image_tag}' data_release=${data_release} ref=${repo_ref}"
+LIVE_PARAMETER='${live_runtime_parameter}'
+[ -n '${image_tag}' ] || { echo "nt548: the live runtime requires an app image"; exit 1; }
+export DATABASE_URL='${database_url}'
+[ -n "$DATABASE_URL" ] || { echo "nt548: the live runtime requires Postgres"; exit 1; }
+
+dnf install -y docker git
+command -v aws >/dev/null || dnf install -y awscli-2
+systemctl enable --now docker
+
+LOG_GROUP='${log_group}'
+
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-$(uname -m)" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+REPO=/opt/tripguardian-nt548
+rm -rf "$REPO" && git init -q "$REPO"
+git -C "$REPO" fetch -q --depth 1 "${repo_url}" "${repo_ref}"
+git -C "$REPO" checkout -q FETCH_HEAD
+
+HARNESS="${registry}/harness:${image_tag}"
+docker pull -q "$HARNESS"
+
+export LIVE_DATA_ROOT=/opt/nt548-live/data LIVE_AGENT_ENV_FILE=/run/nt548-live/agent.env
+install -d -m 0700 /run/nt548-live
+mkdir -p "$LIVE_DATA_ROOT/releases"
+if [ -n "$LIVE_PARAMETER" ]; then
+  # Ship the two lab-only files with the launch template even before they land on main.
+  echo '${runtime_script}' | base64 -d | gzip -d > "$REPO/ops/nt548/live_runtime.py"
+  echo '${live_compose}' | base64 -d | gzip -d > "$REPO/ops/nt548/compose/app.live.yml"
+  SOURCE=$(aws ssm get-parameter --region '${region}' --name "$LIVE_PARAMETER" \
+    --with-decryption --query Parameter.Value --output text \
+    | python3 "$REPO/ops/nt548/live_runtime.py" "$LIVE_AGENT_ENV_FILE")
+else
+  SOURCE='${demo_data_s3_uri}'
+  cat > "$REPO/ops/nt548/compose/app.live.yml" <<YML
+services:
+  harness:
+    volumes:
+      - $LIVE_DATA_ROOT:/data:ro
+  web:
+    volumes:
+      - $LIVE_DATA_ROOT/releases/${data_release}/projection/serving.json:/app/web/dist/data/snapshot.json:ro
+YML
+fi
+# Keep earlier releases available for journeys that pinned them on the other color.
+aws s3 sync "$SOURCE" "$LIVE_DATA_ROOT/releases/" --region '${region}' --only-show-errors
+docker run --rm -v "$REPO:/repo:ro" -v "$LIVE_DATA_ROOT:/data:ro" -w /repo "$HARNESS" \
+  python ops/nt548/data_check.py "/data/releases/${data_release}"
+test -s "$LIVE_DATA_ROOT/releases/${data_release}/projection/serving.json"
+printf '%s\n' '${data_release}' > "$LIVE_DATA_ROOT/releases/current"
+
+COMPOSE=(-f "$REPO/ops/nt548/compose/app.yml" -f "$REPO/ops/nt548/compose/app.live.yml")
+if [ -n "$LOG_GROUP" ]; then
+  TOKEN=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
+  INSTANCE=$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+  cat > /opt/nt548-awslogs.yml <<YML
+x-awslogs: &awslogs
+  driver: awslogs
+  options:
+    awslogs-region: ${region}
+    awslogs-group: "$LOG_GROUP"
+    awslogs-create-group: "true"
+    tag: "$INSTANCE/{{.Name}}"
+services:
+  harness: {logging: *awslogs}
+  web: {logging: *awslogs}
+  edge: {logging: *awslogs}
+YML
+  COMPOSE+=(-f /opt/nt548-awslogs.yml)
+fi
+
+export COLOR="${color}" IMAGE_TAG="${image_tag}" DATA_RELEASE="${data_release}" REGISTRY="${registry}"
+# the public origin: the real harness only accepts a sign-in or a new journey whose Origin equals it (#63)
+export APP_BASE_URL='${app_base_url}'
+docker run --rm -e DATABASE_URL "$HARNESS" python -m db migrate
+export HARNESS_CMD="python -m harness serve"
+docker compose "$${COMPOSE[@]}" up -d
+echo "nt548 app ${color}: up"

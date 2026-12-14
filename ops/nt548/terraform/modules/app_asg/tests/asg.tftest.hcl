@@ -111,6 +111,28 @@ run "image_and_data_release_reach_the_instances" {
   }
 }
 
+run "live_runtime_reads_ssm_and_serves_the_selected_release" {
+  command = plan
+
+  variables {
+    image_tag              = "abc1234"
+    data_release           = "r-demo"
+    live_runtime_parameter = "/nt548/demo/runtime"
+    app_base_url           = "https://demo.example.org"
+  }
+
+  assert {
+    condition = alltrue([for command in [
+      "LIVE_PARAMETER='/nt548/demo/runtime'",
+      "aws ssm get-parameter",
+      "aws s3 sync",
+      "data_check.py \"/data/releases/r-demo\"",
+      "compose/app.live.yml",
+    ] : strcontains(base64decode(aws_launch_template.app.user_data), command)])
+    error_message = "instances read credentials at runtime and validate the requested S3 release"
+  }
+}
+
 run "stub_without_database_and_real_harness_with_it" {
   command = plan
 

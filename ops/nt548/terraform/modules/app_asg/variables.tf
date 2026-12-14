@@ -161,3 +161,25 @@ variable "rollout" {
     error_message = "rollout is replace or refresh."
   }
 }
+
+variable "demo_data_s3_uri" {
+  description = "Private releases prefix to use with the lab model simulator."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.demo_data_s3_uri == "" || can(regex("^s3://[a-z0-9.-]+/[A-Za-z0-9_./-]+$", var.demo_data_s3_uri))
+    error_message = "Use an S3 bucket and releases prefix without credentials."
+  }
+}
+
+variable "live_runtime_parameter" {
+  description = "Name of the SSM SecureString read by the instance profile for the real-model runtime."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.live_runtime_parameter == "" || can(regex("^/[a-zA-Z0-9_./-]+$", var.live_runtime_parameter))
+    error_message = "Use an absolute SSM parameter name."
+  }
+}

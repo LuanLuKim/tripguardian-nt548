@@ -29,23 +29,29 @@ data "aws_ssm_parameter" "al2023" {
 }
 
 locals {
-  name     = "${var.name_prefix}-${var.color}"
-  asg_name = var.rollout == "replace" ? "${local.name}-v${aws_launch_template.app.latest_version}" : local.name
-  ami_id   = var.ami_id != "" ? var.ami_id : data.aws_ssm_parameter.al2023[0].insecure_value
-  repo_ref = var.repo_ref != "" ? var.repo_ref : (var.image_tag != "" ? var.image_tag : "main")
+  name               = "${var.name_prefix}-${var.color}"
+  asg_name           = var.rollout == "replace" ? "${local.name}-v${aws_launch_template.app.latest_version}" : local.name
+  ami_id             = var.ami_id != "" ? var.ami_id : data.aws_ssm_parameter.al2023[0].insecure_value
+  repo_ref           = var.repo_ref != "" ? var.repo_ref : (var.image_tag != "" ? var.image_tag : "main")
+  bundled_data       = var.live_runtime_parameter != "" || var.demo_data_s3_uri != ""
+  user_data_template = local.bundled_data ? "user_data_live.sh.tftpl" : "user_data.sh.tftpl"
   # replace(): a Windows checkout without .gitattributes renders CRLF, the runner LF; the same release must give the
   # same launch template, or a deploy from the runner rebuilds both colors (29/11).
-  user_data = replace(templatefile("${path.module}/user_data.sh.tftpl", {
-    color        = var.color
-    image_tag    = var.image_tag
-    data_release = var.data_release
-    database_url = var.database_url
-    app_base_url = var.app_base_url
-    registry     = var.registry
-    repo_url     = var.repo_url
-    repo_ref     = local.repo_ref
-    log_group    = var.log_group
-    region       = var.region
+  user_data = replace(templatefile("${path.module}/${local.user_data_template}", {
+    color                  = var.color
+    image_tag              = var.image_tag
+    data_release           = var.data_release
+    database_url           = var.database_url
+    app_base_url           = var.app_base_url
+    registry               = var.registry
+    repo_url               = var.repo_url
+    repo_ref               = local.repo_ref
+    log_group              = var.log_group
+    region                 = var.region
+    live_runtime_parameter = var.live_runtime_parameter
+    demo_data_s3_uri       = var.demo_data_s3_uri
+    runtime_script         = base64gzip(replace(file("${path.module}/../../../live_runtime.py"), "\r", ""))
+    live_compose           = base64gzip(replace(file("${path.module}/../../../compose/app.live.yml"), "\r", ""))
   }), "\r", "")
   tags = merge(var.tags, {
     project      = "nt548"
@@ -82,6 +88,17 @@ resource "aws_launch_template" "app" {
   }
 
   tags = local.tags
+
+  lifecycle {
+    precondition {
+      condition     = !local.bundled_data || can(regex("^https://[a-zA-Z0-9.-]+(:[0-9]+)?$", var.app_base_url))
+      error_message = "The live demo requires an HTTPS app_base_url for browser journey operations."
+    }
+    precondition {
+      condition     = var.live_runtime_parameter == "" || var.demo_data_s3_uri == ""
+      error_message = "Select either SSM runtime or simulated model with S3, never both."
+    }
+  }
 }
 
 resource "aws_autoscaling_group" "app" {

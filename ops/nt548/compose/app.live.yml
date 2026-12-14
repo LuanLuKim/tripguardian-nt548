@@ -1,0 +1,28 @@
+# Optional override for the lab's real-model app. Use Compose 2.30+ for raw env files.
+services:
+  harness:
+    environment:
+      AGENT_BASE_URL: !reset null
+      AGENT_MODEL: !reset null
+      AGENT_API_KEY: !reset null
+      NAVIGATOR_BASE_URL: !reset null
+      NAVIGATOR_MODEL: !reset null
+      NAVIGATOR_API_KEY: !reset null
+      WRITER_BASE_URL: !reset null
+      WRITER_MODEL: !reset null
+      WRITER_API_KEY: !reset null
+    env_file:
+      - path: ${LIVE_AGENT_ENV_FILE:?}
+        format: raw
+    volumes:
+      - ${LIVE_DATA_ROOT:?}:/data:ro
+    depends_on: !reset []
+  web:
+    volumes:
+      - ${LIVE_DATA_ROOT:?}/releases/${DATA_RELEASE:?}/projection/serving.json:/app/web/dist/data/snapshot.json:ro
+  model-gateway:
+    profiles: [synthetic]
+  llm-fake-v1:
+    profiles: [synthetic]
+  llm-fake-v2:
+    profiles: [synthetic]

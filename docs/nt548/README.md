@@ -8,13 +8,17 @@ Thiết kế đã chốt: `docs/plans/2026-11-20-nt548-devops-design.md`. Đọc
 
 ## Vấn đáp trong 6 phút
 
+[Slide trình bày công khai](../reports/TripGuardian_NT548_Slides_Public.html) gồm 22 trang. Tải tệp rồi mở bằng trình duyệt. Nhấn **D** để chọn một trong năm kịch bản, **N** để xem lời dẫn. Bản này dùng ảnh kết quả AWS và PostgreSQL, có thể phát lại các tình huống AIOps và DataOps mà không cần mở lab.
+
 ### Dashboard chạy trên máy
 
-Trên Windows, nhấp đúp [Start_Dashboard.cmd](../../ops/nt548/Start_Dashboard.cmd) để mở [PostgreSQL](http://127.0.0.1:8548/#database). Nếu dashboard đang chạy, tệp này mở lại trang. Nếu tự chạy từ gốc repo, dùng lệnh dưới đây. Dùng Ctrl+C để dừng tiến trình trong cửa sổ lệnh. Bỏ `--aws` để chỉ đọc số liệu đã lưu và diễn tập cục bộ.
+Trên Windows, nhấp đúp [Start_Dashboard.cmd](../../ops/nt548/Start_Dashboard.cmd) để mở [PostgreSQL](http://127.0.0.1:8548/#database). Nếu dashboard đang chạy, tệp này mở lại trang và giữ nguyên chế độ hiện tại. Dùng Ctrl+C trong cửa sổ chạy dashboard để dừng. Có thể chạy từ gốc repo bằng lệnh sau.
 
 ```powershell
-.\.venv\Scripts\python.exe ops/nt548/ops_live.py --aws
+.\.venv\Scripts\python.exe ops/nt548/ops_live.py --aws --publish-db
 ```
+
+Khi bật `--publish-db`, máy gửi hai chỉ số lên CloudWatch của lab (`NT548/DB`, `Stack=nt548-e2e`) mỗi giờ nếu có mẫu mới. `DbCheckFailures` đếm lỗi của lần kiểm tra, còn `DbBackupAgeHours` đo tuổi bản dump mới nhất trên S3. Thiếu dữ liệu thì bỏ qua chỉ số tương ứng. Máy lưu thời điểm gửi ở `state/e2e/dashboard-metric-times.json` để tránh gửi lặp khi khởi động lại. Việc gửi chỉ số không tạo bản sao lưu. Bỏ `--publish-db` để chỉ đọc AWS, bỏ cả hai cờ để dùng số liệu đã lưu và diễn tập cục bộ.
 
 - **AIOps** → **Tạo lỗi 5xx và rollback**. Hai lô đầu đi qua Blue. Trong thử nghiệm canary, 10% yêu cầu vào Green và cứ năm yêu cầu Green có một lỗi. Sau khi đủ mẫu, `canary_watch.decide` quyết định với ngưỡng lấy từ `canary.yaml`. Bốn lô cuối kiểm tra phục hồi. Đây là HTTP mô phỏng trong bộ nhớ, hoàn toàn tách khỏi ALB. Các cột cập nhật theo từng lô.
 - **AIOps** → chọn một trong bốn chuỗi mô phỏng → **Luna giải thích**. Tính lại bằng chứng với `incident.py`, gửi riêng bằng chứng của chuỗi đã chọn qua 9Router trên máy và kiểm tra mã bằng chứng trong câu trả lời. Nút này cần Node.js, 9Router có kết nối Codex Free và mạng. Mỗi lần gọi dùng khóa tạm và thu hồi sau khi gọi. Kết quả hợp lệ lưu trong `ops/nt548/state/e2e`. Các nhận xét này áp dụng cho dữ liệu mô phỏng của ca được chọn, độc lập với biểu đồ canary và AWS.

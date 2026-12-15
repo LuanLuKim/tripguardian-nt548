@@ -53,9 +53,16 @@ with connect(os.environ["DATABASE_URL"],autocommit=True,connect_timeout=4,row_fa
  if files:findings+=b.check_missing(c,files)
  release=pathlib.Path("/data/releases/current")
  findings+=b.check_journeys(c,[release.read_text().strip()] if release.exists() else None)
- amcheck=c.execute("SELECT to_regprocedure(%s) is not null AS ok",("bt_index_check(regclass,boolean)",)).fetchone()["ok"]
- if amcheck:findings+=b.check_indexes(c)
+ amcheck=c.execute("SELECT EXISTS (SELECT FROM pg_extension WHERE extname=%s) AS ok",("amcheck",)).fetchone()["ok"]
+ if amcheck:
+  indexes=b.check_indexes(c)
+  findings+=indexes
  stats=b.metrics(findings)
+ if amcheck and indexes[0]["state"]!="unknown":
+  stats["btree_errors"]=int(indexes[0]["value"])
+  stats["btree_total"]=c.execute("SELECT count(*) AS n FROM pg_index i JOIN pg_class t ON t.oid=i.indexrelid "
+   "JOIN pg_am a ON a.oid=t.relam WHERE a.amname=%s AND t.relnamespace=to_regnamespace(current_schema()) "
+   "AND t.relpersistence<>%s AND i.indisvalid",("btree","t")).fetchone()["n"]
  for label,field in [("journeys pinned to a release no longer served","other_release"),
                      ("long transactions","long_tx"),("tables bloated by dead rows","bloated")]:
   for item in findings:
@@ -79,6 +86,28 @@ def backup(session):
     latest = max(dumps, key=lambda o: o["LastModified"], default=None)
     return dict(dumps=len(dumps), checksum=int(latest["Key"] + ".sha256" in objects) if latest else None,
                 backup_hours=round((time.time()-latest["LastModified"].timestamp())/3600, 2) if latest else None)
+
+
+def publish_metrics(session, sample, sent):
+    """Send only fresh measured counters, at most once per hour per metric."""
+    epoch = sample["epoch"]
+    if not 0 <= time.time() - epoch < 150:
+        return sent
+    values = {}
+    if sample.get("checks") and sample.get("DbPendingMigrations") is not None:
+        values["DbCheckFailures"] = sample.get("DbCheckFailures")
+    if sample.get("dumps"):
+        values["DbBackupAgeHours"] = sample.get("backup_hours")
+    batch = [
+        dict(MetricName=key, Value=value, Timestamp=dt.datetime.fromtimestamp(epoch, dt.timezone.utc),
+             Dimensions=[dict(Name="Stack", Value=dash.STACK)])
+        for key, value in values.items()
+        if value is not None and math.isfinite(value) and value >= 0 and epoch - sent.get(key, 0) >= 3600
+    ]
+    if not batch:
+        return sent
+    session.client("cloudwatch", region_name=REGION).put_metric_data(Namespace="NT548/DB", MetricData=batch)
+    return {**sent, **{item["MetricName"]: epoch for item in batch}}
 
 
 def collect():

@@ -1,4 +1,4 @@
-"""Loopback-only console. AWS integration is read-only. All drills are local."""
+"""Loopback-only console. Optional hourly DB metrics to CloudWatch. All drills are local."""
 from __future__ import annotations
 
 import argparse
@@ -22,6 +22,7 @@ import ops_database as database
 HERE = Path(__file__).resolve().parent
 ROOT = HERE / "state/e2e"
 CACHE = ROOT / "dashboard-last.json"
+SENT = ROOT / "dashboard-metric-times.json"
 TOKEN = secrets.token_urlsafe(24)
 LOCK = threading.RLock()
 JOBS = {}
@@ -68,12 +69,24 @@ def refresh():
 
 def refresh_db():
     try:
-        history = database.append(JOBS["history"], database.collect())
+        sample = database.collect()
+        history = database.append(JOBS["history"], sample)
         save(database.HISTORY, history)
         update(history=history, dbMode="live")
     except Exception as exc:
         print("Database:", type(exc).__name__, flush=True)
         update(dbMode="offline")
+        return
+    if JOBS.get("publish") and JOBS["mode"] == "live":
+        try:
+            sent = read(SENT, {})
+            times = database.publish_metrics(dash.lab_session(), sample, sent)
+            if times != sent:
+                save(SENT, times)
+            update(publishError=False)
+        except Exception as exc:
+            print("CloudWatch upload:", type(exc).__name__, flush=True)
+            update(publishError=True)
 
 
 def poll():
@@ -286,9 +299,9 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(202, b"{}")
 
 
-def load_state(enabled):
+def load_state(enabled, publish=False):
     update(aws=read(CACHE, read(ROOT / "dashboard-cloudwatch.json")), db=read(ROOT / "dashboard-postgres.json"),
-           enabled=enabled, history=read(database.HISTORY, []), checking=False,
+           enabled=enabled, publish=publish, history=read(database.HISTORY, []), checking=False,
            lastData=read(ROOT / "dashboard-data-result.json"),
            dbMode="connecting" if enabled else "offline",
            mode="connecting" if enabled else "offline", busy=False,
@@ -298,11 +311,14 @@ def load_state(enabled):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--aws", action="store_true")
+    parser.add_argument("--publish-db", action="store_true", help="Publish DB failures and dump age to the lab hourly")
     parser.add_argument("--open", action="store_true")
     parser.add_argument("--export", action="store_true")
     args = parser.parse_args()
     ROOT.mkdir(parents=True, exist_ok=True)
-    load_state(args.aws)
+    if args.publish_db and (not args.aws or args.export):
+        parser.error("--publish-db requires --aws without --export")
+    load_state(args.aws, args.publish_db)
     if args.export:
         export()
         raise SystemExit()

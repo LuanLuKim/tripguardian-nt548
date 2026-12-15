@@ -107,15 +107,19 @@ function cloud(){
  const results=Object.values(a.alarms),db=['DbCheckFailures','DbBackupAgeHours'],valid=v=>v!=null;
  const sampled=db.filter(k=>a.samples[k]?.[k]?.some(valid)).length;
  const series=a.samples[metric],first=a.start.slice(11,16).split(':').map(Number);
+ const dbRows=db.map((k,i)=>{
+  const points=a.samples[k]?.[k]||[],idx=points.findLastIndex(valid);
+  const value=idx<0?chip('Chưa có mẫu trong 3 giờ','quiet'):fmt(points[idx])+(i?' giờ':' lỗi')+' · '+clock(first[0]*60+first[1]+idx);
+  return row(i?'Tuổi bản sao S3 · DbBackupAgeHours':'Lỗi kiểm tra · DbCheckFailures',value);
+ }).join('');
  el('body').innerHTML=head('Giám sát AWS','nt548-e2e · us-east-1 · '+a.start+' – '+a.end.slice(11)+' (UTC+7)',chip('Ảnh chụp số liệu AWS','ok'))+
  '<div class="btns">'+options(metrics,metric,'metric')+'</div>'+
- '<div class="stats">'+stat('Cảnh báo ở trạng thái OK',results.filter(v=>v==='OK').length+' / '+results.length,green,'Lúc thu thập')+stat('Đang báo động',results.filter(v=>v==='ALARM').length,red,'Trạng thái ALARM')+stat('Thiếu dữ liệu',results.filter(v=>v==='INSUFFICIENT_DATA').length,dark,'Trạng thái INSUFFICIENT_DATA')+stat('Metric DB có mẫu',sampled+' / 2',sampled===2?green:red,'Lỗi kiểm tra và tuổi backup')+'</div>'+
+ '<div class="stats">'+stat('Cảnh báo ở trạng thái OK',results.filter(v=>v==='OK').length+' / '+results.length,green,'Lúc thu thập')+stat('Đang báo động',results.filter(v=>v==='ALARM').length,red,'Trạng thái ALARM')+stat('Cảnh báo thiếu dữ liệu',results.filter(v=>v==='INSUFFICIENT_DATA').length,dark,'Trạng thái INSUFFICIENT_DATA')+stat('Chỉ số DB có mẫu',sampled+' / 2',sampled===2?green:red,'CloudWatch trong 3 giờ qua')+'</div>'+
  '<div class="grid"><section class="panel"><div class="row"><h2>'+metrics[metric]+'</h2><span class="chip quiet">3 giờ</span></div><div class="chart" id="plot"></div><div class="key">'+legend('Blue · '+series.blue.filter(valid).length+' mẫu',blue)+legend('Green · '+series.green.filter(valid).length+' mẫu',green)+'</div><p class="caption">Khoảng trống là thời điểm thiếu mẫu. Đường nét đứt của Green có thể trùng với Blue. Đây là số liệu đã lưu, không tự cập nhật.</p></section>'+
  '<section class="panel analysis"><span class="tag">Lịch sử cảnh báo Blue</span><h2>UnHealthyHostCount</h2>'+a.history.map(e=>'<div class="history"><time>'+esc(e.time.slice(11))+'</time>'+chip(e.state.endsWith('to OK')?'Về OK':e.state.endsWith('to ALARM')?'Báo động':'Chuyển trạng thái',e.state.endsWith('to OK')?'ok':'warn')+'</div>').join('')+
  '<small>Lịch sử này độc lập với bài thử 5xx. Trạng thái trở về OK chưa cho biết điều gì đã khắc phục sự cố.</small></section></div>'+
  '<section class="panel spaced"><div class="row"><h2>PostgreSQL · NT548/DB</h2><a href="https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards/dashboard/nt548-e2e" target="_blank" rel="noopener noreferrer">Mở CloudWatch ↗</a></div>'+
- db.map((k,i)=>{let v=a.samples[k]?.[k]?.filter(valid).at(-1);return row(i?'Tuổi bản sao lưu · DbBackupAgeHours':'Lỗi kiểm tra · DbCheckFailures',v==null?chip('Chưa có mẫu','quiet'):fmt(v)+(i?' giờ':''))}).join('')+
- '<small>Alarm có thể ở trạng thái OK khi thiếu dữ liệu. Cần kiểm tra bản sao lưu và diễn tập khôi phục để xác nhận khả năng phục hồi.</small></section>'+
+ dbRows+'<small>Giá trị gần nhất và giờ ghi nhận trên CloudWatch (UTC+7). Tuổi bản sao tính tại lúc đo. Cảnh báo có thể vẫn ở trạng thái OK khi thiếu mẫu.</small></section>'+
  '<details><summary>Danh sách '+results.length+' alarm</summary>'+Object.entries(a.alarms).map(([k,v])=>row(esc(k),chip(esc(v),v==='OK'?'ok':'warn'))).join('')+'</details>';
  chart([['Blue',series.blue,blue],['Green',series.green,green]],i=>clock(first[0]*60+first[1]+i));
 }

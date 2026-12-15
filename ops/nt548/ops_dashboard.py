@@ -57,7 +57,9 @@ def cloudwatch():
             labels[key] = (metric, tag)
             dimensions = [dict(Name=k, Value=v) for k, v in zip(rest[::2], rest[1::2])]
             query = dict(Namespace=namespace, MetricName=metric, Dimensions=dimensions)
-            queries.append(dict(Id=key, MetricStat=dict(Metric=query, Period=props["period"], Stat=props["stat"])))
+            # Keep the sample minute rather than the beginning of an hourly alarm bucket.
+            period = 60 if namespace == "NT548/DB" else props["period"]
+            queries.append(dict(Id=key, MetricStat=dict(Metric=query, Period=period, Stat=props["stat"])))
     samples = {}
     for page in cw.get_paginator("get_metric_data").paginate(MetricDataQueries=queries, StartTime=start, EndTime=end):
         for item in page["MetricDataResults"]:

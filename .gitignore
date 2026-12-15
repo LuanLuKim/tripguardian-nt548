@@ -69,3 +69,5 @@ scripts/diorama/vendor/node_modules/
 
 # NT548 deploy.sh state (weights, nginx includes, access log)
 /ops/nt548/state
+# Private presentation with student IDs and the embedded lab history
+/docs/reports/TripGuardian_NT548_Slides.html

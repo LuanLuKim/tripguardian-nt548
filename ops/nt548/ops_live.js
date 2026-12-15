@@ -25,12 +25,16 @@ function canaryBox(s){
  '<small>Quyết định do canary_watch.py thực hiện trên HTTP mô phỏng. Chỉ thay đổi trọng số trong bài thử, không sửa AWS.</small></section>';
 }
 function database(){
- if(tab!=='aws'||el('pg-live'))return;
+ if(tab!=='aws')return;
  if(live.history?.length){
-  el('body').insertAdjacentHTML('afterbegin','<div id="pg-live" class="callout" style="margin-bottom:16px">Chỉ số PostgreSQL trực tiếp được thu thập riêng qua SSM. <button data-tab="database">Xem PostgreSQL →</button></div>');
+  if(!el('pg-live'))el('body').insertAdjacentHTML('afterbegin','<div id="pg-live" class="callout" style="margin-bottom:16px"><span></span> <button data-tab="database">Xem PostgreSQL →</button></div>');
+  const v=live.history.at(-1);
+  const source=(live.dbMode==='live'?'SSM và S3':'Bản lưu trên máy')+' lúc '+v.tested.slice(11)+' · '+(v.DbCheckFailures==null?'Thiếu kết quả kiểm tra':fmt(v.DbCheckFailures)+' lỗi DB')+' · '+(v.backup_hours==null?'Thiếu tuổi bản sao':'Tuổi bản sao '+fmt(v.backup_hours)+' giờ')+'.';
+  const status=!live.enabled?'':!live.publish?' Chế độ chỉ đọc.':live.mode!=='live'||live.dbMode!=='live'?' Đang chờ kết nối lab.':live.publishError?' Gửi lên CloudWatch thất bại, sẽ thử lại.':' Gửi chỉ số lên CloudWatch mỗi giờ khi có số liệu.';
+  el('pg-live').querySelector('span').textContent=source+status;
   return;
  }
- if(!live.db)return;
+ if(!live.db||el('pg-live'))return;
  const db=live.db,m=db.metrics;
  el('body').insertAdjacentHTML('afterbegin','<section id="pg-live" class="panel" style="margin-bottom:16px"><div class="row"><h2>PostgreSQL · Số liệu đọc trực tiếp từ lab</h2>'+chip('Đã lưu · '+db.tested+' UTC+7','quiet')+'</div><div class="modes">'+
  [fmt(m[0])+' MB',m[1]+' bảng',m[2]+' kết nối',m[3]+' index không hợp lệ',m[4]+' khóa ngoại chưa xác thực',m[5]+' phiên chờ trong giao dịch trên 5 phút'].map(t=>chip(t,'quiet')).join('')+
@@ -122,25 +126,29 @@ function drawDatabase(){
  const entries=fields.map((k,i)=>[def[i],byTime.map(x=>x[k]??null),colors[i]]);
  const detail=dbChoice==='commits_delta'?'Số giao dịch giữa hai lần đo. Tính cả truy vấn giám sát. Bỏ qua khoảng ngắt trên 150 giây và lần khởi động lại.':'Mỗi điểm là một lần đo thực tế. Trục ngang theo thứ tự mẫu, không nội suy trong thời gian lab tắt.';
  const ok=v.DbCheckFailures===0,issues=v.DbCheckWarnings>0;
+ const coverage=v.unknown==null?'Thiếu kết quả db_check':v.unknown?fmt(v.unknown)+' mục chưa xác minh':fmt(v.checks)+' mục đã kiểm tra';
+ const btree=v.btree_total!=null?fmt(v.btree_total)+' chỉ mục · '+fmt(v.btree_errors)+' lỗi':v.amcheck?'Đã chạy':v.amcheck===0?'Chưa bật trong lần đo này':'Thiếu kết quả kiểm tra';
  el('body').innerHTML=heading+
  '<div class="stats">'+stat('Kết nối tới DB',fmt(v.connections),dark,fmt(v.active)+' đang chạy · không tính đầu dò')+
  stat('Dung lượng',fmt(v.size_mb)+' MiB',dark,fmt(v.tables)+' bảng người dùng')+
- stat('Lỗi / Cảnh báo',fmt(v.DbCheckFailures)+' / '+fmt(v.DbCheckWarnings),!ok||issues?red:green,fmt(v.unknown)+' mục chưa xác minh')+
+ stat('Lỗi / Cảnh báo',fmt(v.DbCheckFailures)+' / '+fmt(v.DbCheckWarnings),!ok||issues?red:green,coverage)+
  stat('Bản dump trên S3',fmt(v.dumps),v.dumps?green:red,v.dumps==null?'Không đọc được metadata':v.dumps?'Tuổi file mới nhất '+fmt(v.backup_hours)+' giờ':'Chưa có tệp .dump')+'</div>'+
  '<div class="grid"><div class="panel"><div class="btns">'+options(dbPlots,dbChoice,'dbmetric')+'</div>'+
  '<h2>'+def[0]+' · '+byTime.length+' mẫu gần nhất</h2><div id="plot" class="chart"></div><div class="key">'+entries.map(([t,,c])=>legend(t,c)).join('')+'</div><p class="caption">'+detail+'</p>'+
  row('Tỷ lệ trúng bộ đệm lũy kế',fmt(v.cache_pct)+(v.cache_pct==null?'':'%'))+row('Đang đợi khóa / giao dịch nghỉ trên 5 phút',fmt(v.waiting)+' / '+fmt(v.idle_tx))+
  row('Commit / rollback trong '+fmt(v.seconds)+' giây gần nhất',fmt(v.commits_delta)+' / '+fmt(v.rollbacks_delta))+'</div>'+
- '<section class="panel analysis">'+dbAnalysis(a)+'<small>Luna chỉ nhận chỉ số tổng hợp. Phần giải thích gắn với thời điểm ghi trên thẻ. Bấm lại để phân tích mẫu mới.</small></section></div>'+
+ '<section class="panel analysis">'+(a&&a.tested!==v.tested?'<p class="callout">Luna đã phân tích mẫu cũ. Các số ở đầu trang thuộc lần đo mới nhất.</p>':'')+dbAnalysis(a)+'<small>Luna chỉ nhận chỉ số tổng hợp. Phần giải thích gắn với thời điểm ghi trên thẻ.</small></section></div>'+
  '<div class="grid spaced"><section class="panel"><h2>Chất lượng dữ liệu · db_check</h2>'+
  row('Hành trình ghim bản khác với bản Blue hiện tại',fmt(v.other_release))+row('Bản ghi mồ côi',fmt(v.DbOrphanRows))+row('Migration đang chờ',fmt(v.DbPendingMigrations))+
  row('Chỉ mục không hợp lệ / khóa ngoại chưa xác thực',fmt(v.invalid_indexes)+' / '+fmt(v.unvalidated_fk))+
- row('Kiểm tra B-tree bằng amcheck',v.amcheck?'Đã chạy':'Chưa xác minh')+'<small>Hành trình cũ có thể mở được nếu bản đã ghim vẫn còn được phục vụ. Không suy ra mất dữ liệu chỉ từ cảnh báo này.</small></section>'+
- '<section class="panel"><h2>Khả năng phục hồi</h2><p>'+(v.dumps===0?'Không tìm thấy tệp .dump trong db-backup/ của stack hiện tại. Chưa thể xác nhận khả năng khôi phục PostgreSQL.':v.dumps?'Đã tìm thấy tệp dump. Chưa xác minh khả năng khôi phục.':'Chưa có số liệu S3.')+'</p>'+
+ row('Kiểm tra B-tree bằng amcheck',btree)+'<small>Đối chiếu các hành trình cập nhật trong 7 ngày qua với phiên bản đang chạy trên Blue. Cảnh báo khác phiên bản chưa chứng minh mất dữ liệu.</small></section>'+
+ '<section class="panel"><h2>Khả năng phục hồi</h2>'+row('Số bản sao trên S3',fmt(v.dumps))+
+ row('Tệp SHA-256 đi kèm bản mới nhất',v.checksum==null?'—':v.checksum?'Có':'Thiếu')+
+ '<small>Đầu dò chỉ đọc thông tin tệp. Để kiểm tra nội dung, cần đối chiếu SHA-256 và khôi phục vào DB riêng.</small>'+
  '<div class="callout">Biểu đồ và kết quả Luna được lưu trên máy. Khi AWS mất kết nối, trang giữ nguyên thời điểm đo cuối và tự thử lại khi bật chế độ AWS.</div></section></div>';
  if(byTime.length>1)chart(entries,i=>byTime[i].tested.slice(11),null);
  else el('plot').innerHTML='<p>Đã có một mẫu. Biểu đồ xuất hiện sau lần lấy mẫu tiếp theo.</p>';
- el('stamp').textContent='PostgreSQL · Chỉ đọc qua SSM · Cập nhật khoảng 60 giây/lần';
+ el('stamp').textContent='PostgreSQL · Đọc qua SSM · '+(live.enabled?'Chu kỳ đo khoảng 60 giây':'Bản lưu ngoại tuyến');
 }
 function updateDb(){
  const id=[live.history?.at(-1)?.epoch,live.dbMode,savedAnswers.database?.generated,dbChoice].join('-');
@@ -152,5 +160,9 @@ function updateDb(){
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-dbmetric]');
  if(b){dbChoice=b.dataset.dbmetric;updateDb()}
+});
+window.addEventListener('hashchange',()=>{
+ const dest=location.hash.slice(1);
+ if(['aiops','dataops','aws','database'].includes(dest)&&dest!==tab){tab=dest;render();paint()}
 });
 watch();

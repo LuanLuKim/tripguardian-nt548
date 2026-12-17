@@ -8,7 +8,11 @@ Thiết kế đã chốt: `docs/plans/2026-11-20-nt548-devops-design.md`. Đọc
 
 ## Vấn đáp trong 6 phút
 
-[Slide trình bày công khai](../reports/TripGuardian_NT548_Slides_Public.html) gồm 22 trang. Tải tệp rồi mở bằng trình duyệt. Nhấn **D** để chọn một trong năm kịch bản, **N** để xem lời dẫn. Bản này dùng ảnh kết quả AWS và PostgreSQL, có thể phát lại các tình huống AIOps và DataOps mà không cần mở lab.
+[Slide công khai](../reports/TripGuardian_NT548_Slides_Public.html) gồm 27 trang. Sau khi kéo nhánh `nt548/ops-dashboard-lab`, mở trực tiếp `docs/reports/TripGuardian_NT548_Slides_Public.html` bằng Chrome hoặc Edge. Có thể chép riêng tệp HTML sang máy khác. Ảnh, phông chữ, lời dẫn và bản phát lại DataOps, AIOps nằm trong tệp. Chỉ các liên kết ra ngoài như GitHub mới cần mạng.
+
+- Dùng **← / →** để chuyển bước, **N** để xem lời dẫn và **F** để bật toàn màn hình. Bấm ảnh để phóng to, **Esc** để đóng.
+- Nhấn **D** để mở trang 15. Chọn **Chạy đồng hồ 6 phút** cho năm kịch bản hoặc **Demo 01–05** để đến các kết quả CI, CD, canary, DataOps và AIOps ở trang 22–26.
+- Bản lưu phát lại dữ liệu mẫu. AWS và PostgreSQL dùng ảnh chụp. Chỉ cần chạy dashboard bên dưới khi muốn diễn tập lại hoặc lấy số liệu mới.
 
 ### Dashboard chạy trên máy
 
